@@ -29,12 +29,6 @@ struct LastFmSettingsPane: View {
 struct LastFmSignInView: View {
 	@ObservedObject var lastFm: LastFmManager
 
-	@State private var username = ""
-	@State private var password = ""
-	@State private var isLoading = false
-	@State private var authError: String?
-	@State private var showingError = false
-
 	var body: some View {
 		HStack(alignment: .top, spacing: 24) {
 			// Logo Panel
@@ -49,70 +43,32 @@ struct LastFmSignInView: View {
 			.frame(width: 160, height: 220)
 			.background(.black, in: RoundedRectangle(cornerRadius: 12))
 
-			// Sign In Form
 			VStack(alignment: .leading, spacing: 20) {
-				VStack(spacing: 12) {
-					TextField("username", text: $username)
-						.textFieldStyle(.roundedBorder)
-
-					SecureField("password", text: $password)
-						.textFieldStyle(.roundedBorder)
-
-					Button {
-						Task { await signIn() }
-					} label: {
-						Text("Sign In")
-							.frame(maxWidth: .infinity)
-					}
-					.buttonStyle(.bordered)
-					.disabled(username.isEmpty || password.isEmpty || isLoading)
-				}
-				.frame(width: 280)
+				LastFmConnectForm()
+					.buttonStyle(.borderedProminent)
+					.tint(.red)
+					.frame(width: 280)
 
 				Divider()
 
 				VStack(alignment: .leading, spacing: 8) {
-					Text("Every song you've listened to, all in one place.")
+					Text("Use your own Last.fm API account.")
 						.font(.callout)
 
 					Text(
-						"Access your entire listening history anytime relive specific days, view your all time stats and rediscover forgotten favorites."
+						"Last.fm requires a Pro subscription to create one. Name the app anything and leave Callback URL empty, then paste the API key and shared secret above."
 					)
 					.font(.callout)
 					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
 
-					Link(
-						"Don't have an account? Sign Up",
-						destination: URL(string: "https://www.last.fm/join")!
-					)
-					.font(.callout)
+					Link("Create an API account", destination: LastFmConnectForm.createAccountURL)
+						.font(.callout)
 				}
 				.frame(width: 280)
 			}
 		}
 		.padding(24)
-		.alert(
-			"Authentication failed",
-			isPresented: $showingError,
-			actions: {
-				Button("OK", role: .cancel) {}
-			},
-			message: {
-				Text(authError ?? "Unknown error")
-			}
-		)
-	}
-
-	private func signIn() async {
-		isLoading = true
-		defer { isLoading = false }
-
-		do {
-			try await lastFm.getMobileSession(username: username, password: password)
-		} catch {
-			authError = error.localizedDescription
-			showingError = true
-		}
 	}
 }
 

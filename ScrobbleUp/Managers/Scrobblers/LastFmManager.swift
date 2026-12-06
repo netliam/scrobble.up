@@ -5,6 +5,7 @@
 //  Created by Liam Smith-Gales on 12/25/25.
 //
 
+import AppKit
 import Combine
 import Foundation
 import LastFM
@@ -24,48 +25,92 @@ final class LastFmManager: ObservableObject {
 
 	var sessionKey: String?
 
-	private let lastFM: LastFM
+	/// The user's own API account. Last.fm needs a Pro subscription to create one,
+	/// so without it every Last.fm feature is off.
+	private(set) var apiKey: String?
+	private var lastFM: LastFM?
 	private let api = "https://ws.audioscrobbler.com/2.0/"
-	private let apiKey = Secrets.lastFmApiKey
-	private let apiSecret = Secrets.lastFmApiSecret
+
+	private enum Key {
+		static let apiKey = "lastfm_apiKey"
+		static let apiSecret = "lastfm_apiSecret"
+		static let sessionKey = "lastfm_sessionKey"
+		static let username = "lastfm_username"
+	}
 
 	// MARK: - Initialization
 
 	private init() {
-		self.lastFM = LastFM(
-			apiKey: apiKey,
-			apiSecret: apiSecret
-		)
-
-		self.sessionKey = KeychainHelper.shared.get("lastfm_sessionKey")
-		self.username = KeychainHelper.shared.get("lastfm_username")
+		let keychain = KeychainHelper.shared
+		guard let apiKey = keychain.get(Key.apiKey), let apiSecret = keychain.get(Key.apiSecret)
+		else {
+			// A session from before personal API keys was issued to the old shared key
+			// and can't be used with any other key.
+			signOut()
+			return
+		}
+		self.apiKey = apiKey
+		self.lastFM = LastFM(apiKey: apiKey, apiSecret: apiSecret)
+		self.sessionKey = keychain.get(Key.sessionKey)
+		self.username = keychain.get(Key.username)
 	}
 
 	// MARK: - Authentication Functions
 
-	func getMobileSession(username: String, password: String) async throws {
-		do {
-			// This isn't actually deprecated, but the LastFM package marks it as such
-			let session = try await lastFM.Auth.getMobileSession(
-				username: username,
-				password: password
-			)
+	/// Last.fm's desktop sign-in: gets a token, opens the approval page in the browser,
+	/// then waits until the user approves it there. The key and secret are saved only
+	/// once sign-in succeeds. Cancel the calling task to stop waiting.
+	func signIn(apiKey: String, apiSecret: String) async throws {
+		let client = LastFM(apiKey: apiKey, apiSecret: apiSecret)
+		let token = try await client.Auth.getToken()
 
-			self.sessionKey = session.key
-			self.username = session.name
-			KeychainHelper.shared.set(session.key, for: "lastfm_sessionKey")
-			KeychainHelper.shared.set(username, for: "lastfm_username")
-		} catch {
-			print("Failed to get mobile session: \(error)")
-			throw error
+		var page = URLComponents(string: "https://www.last.fm/api/auth/")!
+		page.queryItems = [
+			URLQueryItem(name: "api_key", value: apiKey),
+			URLQueryItem(name: "token", value: token),
+		]
+		NSWorkspace.shared.open(page.url!)
+
+		let session = try await waitForApproval(client: client, token: token)
+
+		let keychain = KeychainHelper.shared
+		keychain.set(apiKey, for: Key.apiKey)
+		keychain.set(apiSecret, for: Key.apiSecret)
+		keychain.set(session.key, for: Key.sessionKey)
+		keychain.set(session.name, for: Key.username)
+		self.apiKey = apiKey
+		self.lastFM = client
+		self.sessionKey = session.key
+		self.username = session.name
+	}
+
+	/// Asks for the session every 3 seconds until the user approves the token.
+	// shortcut: gives up after 10 minutes; Last.fm tokens last 60, so a slow user just retries.
+	private func waitForApproval(client: LastFM, token: String) async throws -> ServiceSession {
+		let deadline = Date().addingTimeInterval(10 * 60)
+		while true {
+			do {
+				return try await client.Auth.getSession(token: token)
+			} catch LastFMError.LastFMServiceError(.UnauthorizedTokn, _) where Date() < deadline {
+				try await Task.sleep(for: .seconds(3))  // not approved yet
+			}
 		}
 	}
 
+	/// Signs out but keeps the API key and secret, so signing in again needs no setup.
 	func signOut() {
 		sessionKey = nil
 		username = nil
-		KeychainHelper.shared.remove("lastfm_sessionKey")
-		KeychainHelper.shared.remove("lastfm_username")
+		KeychainHelper.shared.remove(Key.sessionKey)
+		KeychainHelper.shared.remove(Key.username)
+	}
+
+	/// The saved API key and secret, to prefill the setup form.
+	func savedCredentials() -> (apiKey: String, apiSecret: String)? {
+		guard let key = KeychainHelper.shared.get(Key.apiKey),
+			let secret = KeychainHelper.shared.get(Key.apiSecret)
+		else { return nil }
+		return (key, secret)
 	}
 
 	// MARK: - Track Functions
@@ -76,7 +121,7 @@ final class LastFmManager: ObservableObject {
 		album: String?,
 		duration: Int?
 	) async throws {
-		guard let sk = sessionKey else { return }
+		guard let sk = sessionKey, let lastFM else { return }
 		guard let duration = duration else { return }
 
 		let trackNowPlayingParams = TrackNowPlayingParams(
@@ -99,7 +144,7 @@ final class LastFmManager: ObservableObject {
 		album: String?,
 		duration: Int?
 	) async throws {
-		guard let sk = sessionKey else { return }
+		guard let sk = sessionKey, let lastFM else { return }
 		guard let duration = duration else { return }
 
 		var scrobbleParams = ScrobbleParams()
@@ -119,11 +164,11 @@ final class LastFmManager: ObservableObject {
 	func fetchTrackInfo(artist: String, track: String) async -> TrackInfo? {
 		let trackInfoParams = TrackInfoParams(artist: artist, track: track)
 
-		return try? await lastFM.Track.getInfo(params: trackInfoParams)
+		return try? await lastFM?.Track.getInfo(params: trackInfoParams)
 	}
 
 	func loveTrack(track: String, artist: String) async throws {
-		guard let sessionKey = sessionKey else { return }
+		guard let sessionKey = sessionKey, let lastFM else { return }
 
 		let loveTrackParams = TrackParams(track: track, artist: artist)
 
@@ -131,7 +176,7 @@ final class LastFmManager: ObservableObject {
 	}
 
 	func unloveTrack(track: String, artist: String) async throws {
-		guard let sessionKey = sessionKey else { return }
+		guard let sessionKey = sessionKey, let lastFM else { return }
 
 		let unloveTrackParams = TrackParams(track: track, artist: artist)
 
@@ -139,7 +184,7 @@ final class LastFmManager: ObservableObject {
 	}
 
 	func isTrackLoved(artist: String, track: String) async -> Bool {
-		guard let username = username else { return false }
+		guard let username = username, let apiKey else { return false }
 
 		var components = URLComponents(string: api)!
 		components.queryItems = [
@@ -174,7 +219,7 @@ final class LastFmManager: ObservableObject {
 		let trackSimilarParams = TrackSimilarParams(
 			track: track, artist: artist, autocorrect: autocorrect, limit: UInt(limit))
 
-		return (try? await lastFM.Track.getSimilar(params: trackSimilarParams)).map { Array($0.items) }
+		return (try? await lastFM?.Track.getSimilar(params: trackSimilarParams)).map { Array($0.items) }
 	}
 
 	// MARK: - Artist Functions
@@ -183,7 +228,7 @@ final class LastFmManager: ObservableObject {
 		let artistInfoParams = ArtistInfoParams(
 			term: artist, criteria: .artist, autocorrect: autocorrect)
 
-		return try? await lastFM.Artist.getInfo(params: artistInfoParams)
+		return try? await lastFM?.Artist.getInfo(params: artistInfoParams)
 	}
 
 	func fetchSimilarArtists(artist: String, autocorrect: Bool, limit: Int) async
@@ -192,7 +237,7 @@ final class LastFmManager: ObservableObject {
 		let artistSimilarParams = ArtistSimilarParams(
 			artist: artist, autocorrect: autocorrect, limit: UInt(limit))
 
-		return (try? await lastFM.Artist.getSimilar(params: artistSimilarParams)).map { Array($0.items) }
+		return (try? await lastFM?.Artist.getSimilar(params: artistSimilarParams)).map { Array($0.items) }
 	}
 
 	// MARK: - Album Functions
@@ -200,18 +245,18 @@ final class LastFmManager: ObservableObject {
 	func fetchAlbumInfo(artist: String, album: String) async -> AlbumInfo? {
 		let albumInfoParams = AlbumInfoParams(artist: artist, album: album)
 
-		return try? await lastFM.Album.getInfo(params: albumInfoParams)
+		return try? await lastFM?.Album.getInfo(params: albumInfoParams)
 	}
 
 	// MARK: - User Functions
 
 	func fetchUserInfo() async -> UserInfo? {
 		guard let sessionKey = sessionKey else { return nil }
-		return try? await lastFM.User.getInfo(sessionKey: sessionKey)
+		return try? await lastFM?.User.getInfo(sessionKey: sessionKey)
 	}
 
 	func fetchLovedTracksCount() async -> UInt {
-		guard let username = username else { return 0 }
+		guard let username = username, let apiKey else { return 0 }
 
 		var components = URLComponents(string: api)!
 		components.queryItems = [
@@ -243,7 +288,7 @@ final class LastFmManager: ObservableObject {
 	func fetchRecentTracks(limit: Int = 30) async throws -> [RecentTrack?] {
 		let recentTrackParams = RecentTracksParams(user: username ?? "", limit: UInt(limit))
 
-		return (try? await lastFM.User.getRecentTracks(params: recentTrackParams)).map { Array($0.items) } ?? []
+		return (try? await lastFM?.User.getRecentTracks(params: recentTrackParams)).map { Array($0.items) } ?? []
 	}
 
 	func fetchTopAlbums(period: TopAlbumPeriod, limit: Int = 9) async -> [UserTopAlbum]? {
@@ -269,7 +314,7 @@ final class LastFmManager: ObservableObject {
 		let topAlbumParams = UserTopItemsParams(
 			user: username, period: periodParam, limit: UInt(limit))
 
-		return (try? await lastFM.User.getTopAlbums(params: topAlbumParams)).map { Array($0.items) } ?? []
+		return (try? await lastFM?.User.getTopAlbums(params: topAlbumParams)).map { Array($0.items) } ?? []
 	}
 
 	// MARK: - Misc Functions

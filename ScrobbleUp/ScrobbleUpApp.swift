@@ -40,11 +40,12 @@ struct ScrobbleUpApp: App {
 	}
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NSWindowDelegate {
 	static weak var shared: AppDelegate?
 
 	private var widgetController: DesktopWidgetWindowController?
 	private var aboutWindowController: NSWindowController?
+	private var onboardingWindow: NSWindow?
 	private var cancellables = Set<AnyCancellable>()
 
 	private let core: CoreDataStack = .shared
@@ -76,6 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 		}
 
 		widgetController = DesktopWidgetWindowController.shared
+
+		showOnboardingIfNeeded()
 
 		// Observe showIconInDock changes
 		UserDefaults.standard.observe(\.showIconInDock) { [weak self] newValue in
@@ -137,6 +140,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 		windowController.showWindow(nil)
 		window.makeKeyAndOrderFront(nil)
 		NSApp.activate(ignoringOtherApps: true)
+	}
+
+	// MARK: - Onboarding
+
+	private func showOnboardingIfNeeded() {
+		guard !UserDefaults.standard.get(\.hasCompletedOnboarding) else { return }
+
+		let window = NSWindow(
+			contentRect: NSRect(x: 0, y: 0, width: 520, height: 680),
+			styleMask: [.titled, .closable, .fullSizeContentView],
+			backing: .buffered,
+			defer: false
+		)
+		window.titlebarAppearsTransparent = true
+		window.titleVisibility = .hidden
+		window.isMovableByWindowBackground = true
+		window.isReleasedWhenClosed = false
+		window.delegate = self
+		window.contentView = NSHostingView(
+			rootView: OnboardingView { [weak window] in window?.close() })
+		window.center()
+
+		onboardingWindow = window
+		window.makeKeyAndOrderFront(nil)
+		NSApp.activate(ignoringOtherApps: true)
+	}
+
+	func windowWillClose(_ notification: Notification) {
+		guard notification.object as? NSWindow === onboardingWindow else { return }
+		// Closing early counts as done too, so onboarding never comes back on its own.
+		UserDefaults.standard.set(true, for: \.hasCompletedOnboarding)
+		onboardingWindow = nil
 	}
 
 	private func updateDockIconWithCurrentTrack() {
