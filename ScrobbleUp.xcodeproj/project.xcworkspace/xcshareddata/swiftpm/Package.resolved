@@ -1,13 +1,13 @@
 {
-  "originHash" : "4915e696b6889ce1aeaeaeb2fc85412b731fc31f98c6b288dca11ad49fcfe089",
+  "originHash" : "f95457f334d5fb609b522c8f97c25aa7f1dad6e9f4cb754d8c637d92c81cb310",
   "pins" : [
     {
       "identity" : "keyboardshortcuts",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sindresorhus/KeyboardShortcuts",
       "state" : {
-        "revision" : "1aef85578fdd4f9eaeeb8d53b7b4fc31bf08fe27",
-        "version" : "2.4.0"
+        "revision" : "772133d9dbe800fdac0473226822994c5c162c58",
+        "version" : "3.1.0"
       }
     },
     {
@@ -31,10 +31,10 @@
     {
       "identity" : "mediaremote-adapter",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/netliam/mediaremote-adapter.git",
+      "location" : "https://github.com/ejbills/mediaremote-adapter.git",
       "state" : {
-        "branch" : "fix-race-condition-crash",
-        "revision" : "9c8794ac45e1c4fc4880f64447012047ccdd2168"
+        "branch" : "master",
+        "revision" : "7d5b6cc99b933ae2a2378d11ee9798acf6b69009"
       }
     },
     {
@@ -60,8 +60,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/sparkle-project/Sparkle",
       "state" : {
-        "revision" : "6276ba2b404829d139c45ff98427cf90e2efc59b",
-        "version" : "2.9.2"
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
       }
     },
     {
