@@ -205,9 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NS
 				window.level = .floating
 			}
 		} else {
-			let settingsWasVisible = NSApp.windows.contains {
-				$0.isVisible && $0.canBecomeKey && $0.title.contains("General")
-			}
+			let settingsWasVisible = appState.settingsWindowController?.window?.isVisible ?? false
 			let windowFrame = appState.settingsWindowController?.window?.frame
 
 			NSAnimationContext.beginGrouping()

@@ -5,7 +5,6 @@
 //  Created by Liam Smith-Gales on 12/31/25.
 //
 
-import Settings
 import SwiftUI
 
 struct ScrobblerSettingsPane: View {
@@ -97,7 +96,6 @@ struct ScrobblerSettingsPane: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 450)
 	}
 
 	private var trackFetchingMethodDescription: String {

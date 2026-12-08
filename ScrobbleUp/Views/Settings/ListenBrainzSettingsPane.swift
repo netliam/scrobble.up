@@ -5,7 +5,6 @@
 //  Created by Liam Smith-Gales on 12/31/25.
 //
 
-import Settings
 import SwiftUI
 
 struct ListenBrainzSettingsPane: View {
@@ -40,6 +39,7 @@ struct ListenBrainzTokenInputView: View {
 					.resizable()
 					.scaledToFit()
 					.frame(width: 100)
+					.foregroundStyle(.white)  // template logo; would draw black on the panel in light mode
 					.padding(20)
 			}
 			.frame(width: 160, height: 220)
@@ -178,6 +178,5 @@ struct ListenBrainzConnectedView: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 450)
 	}
 }

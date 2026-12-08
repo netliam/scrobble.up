@@ -70,7 +70,6 @@ struct GeneralSettingsPane: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 450)
 	}
 
 	private var widgetWindowBehaviorDescription: String {

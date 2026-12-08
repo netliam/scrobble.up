@@ -7,7 +7,6 @@
 
 import Combine
 import LastFM
-import Settings
 import SwiftUI
 
 struct LastFmSettingsPane: View {
@@ -38,6 +37,7 @@ struct LastFmSignInView: View {
 					.resizable()
 					.scaledToFit()
 					.frame(width: 100)
+					.foregroundStyle(.white)  // template logo; would draw black on the panel in light mode
 					.padding(20)
 			}
 			.frame(width: 160, height: 220)
@@ -164,7 +164,6 @@ struct LastFmProfileView: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 450)
 		.task {
 			guard userInfo == nil else { return }
 			let info = await lastFm.fetchUserInfo()

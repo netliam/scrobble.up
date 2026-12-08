@@ -7,7 +7,6 @@
 
 import Carbon
 import KeyboardShortcuts
-import Settings
 import SwiftUI
 
 struct ShortcutSettingsPane: View {

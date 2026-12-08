@@ -8,7 +8,6 @@
 import AppKit
 import Combine
 import KeyboardShortcuts
-import Settings
 
 @MainActor
 class AppState: ObservableObject {
@@ -46,72 +45,13 @@ class AppState: ObservableObject {
 		}
 	}
 
-	var settingsWindowController: SettingsWindowController?
+	private(set) var settingsWindowController: SettingsWindowController?
 
-	@MainActor
-	func openSettings() {  // swiftlint:disable:this function_body_length
-
+	func openSettings(pane: SettingsPane? = nil) {
 		if settingsWindowController == nil {
-			settingsWindowController = SettingsWindowController(
-				panes: [
-					Settings.Pane(
-						identifier: Settings.PaneIdentifier.general,
-						title: NSLocalizedString(
-							"General", tableName: "GeneralSettings", comment: ""),
-						toolbarIcon: NSImage(
-							systemSymbolName: "gear", accessibilityDescription: "General")!
-					) {
-						GeneralSettingsPane()
-					},
-					Settings.Pane(
-						identifier: Settings.PaneIdentifier.notifications,
-						title: "Notifications",
-						toolbarIcon: NSImage(
-							systemSymbolName: "bell.badge.fill",
-							accessibilityDescription: "Notifications")!
-					) {
-						NotificationsSettingsPane()
-					},
-					Settings.Pane(
-						identifier: Settings.PaneIdentifier.shortcuts,
-						title: "Shortcuts",
-						toolbarIcon: NSImage(
-							systemSymbolName: "keyboard", accessibilityDescription: "Shortcuts")!
-					) {
-						ShortcutSettingsPane()
-					},
-					Settings.Pane(
-						identifier: Settings.PaneIdentifier.lastfm,
-						title: "Last.fm",
-						toolbarIcon: NSImage(named: "LastFm.logo")!
-					) {
-						LastFmSettingsPane()
-					},
-					Settings.Pane(
-						identifier: Settings.PaneIdentifier.listenbrainz,
-						title: "ListenBrainz",
-						toolbarIcon: NSImage(named: "ListenBrainz.logo")!
-					) {
-						ListenBrainzSettingsPane()
-					},
-					Settings.Pane(
-						identifier: Settings.PaneIdentifier.scrobbler,
-						title: "Scrobbler",
-						toolbarIcon: NSImage(
-							systemSymbolName: "waveform", accessibilityDescription: "Scrobbler")!
-					) {
-						ScrobblerSettingsPane()
-					},
-				]
-			)
+			settingsWindowController = SettingsWindowController()
 		}
-		settingsWindowController?.show()
-		settingsWindowController?.window?.orderFrontRegardless()
-	}
-
-	@MainActor
-	func openSettings(pane: Settings.PaneIdentifier) {
-		openSettings()
 		settingsWindowController?.show(pane: pane)
+		settingsWindowController?.window?.orderFrontRegardless()
 	}
 }

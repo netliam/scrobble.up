@@ -35,7 +35,6 @@ struct NotificationsSettingsPane: View {
 			}
 		}
 		.formStyle(.grouped)
-		.frame(width: 450)
 	}
 }
 
