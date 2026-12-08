@@ -19,6 +19,8 @@ final class UnifiedScrobbleManager: ObservableObject {
 	private var currentStartDate: Date?
 	private var currentDuration: Int?
 	private var currentEntry: LogEntry?
+	/// True once the current track shows artwork from the player rather than a cache or online lookup.
+	private var hasLocalArtwork = false
 	private var playTime = PlayTime()
 	private var didScrobble = false
 	private var scrobbleTimer: Timer?
@@ -54,6 +56,10 @@ final class UnifiedScrobbleManager: ObservableObject {
 			let key = "\(artist)|\(title)|\(album ?? "")"
 
 			if key == currentTrackKey && !playTime.isRepeat(duration: duration, at: Date()) {
+				// MediaRemote often sends the artwork in a later event for the same track.
+				if let artwork = nowPlaying.artwork, !hasLocalArtwork, let entry = currentEntry {
+					applyArtwork(artwork, for: entry, isLocal: true)
+				}
 				resume()
 			} else {
 				if currentTrackKey != nil { endCurrentTrack() }
@@ -78,38 +84,9 @@ final class UnifiedScrobbleManager: ObservableObject {
 				appState.currentTrack.artist = artist
 				appState.currentTrack.album = album
 
+				loadArtwork(for: entry, playerArtwork: nowPlaying.artwork)
+
 				Task {
-					var artworkImage = nowPlaying.artwork
-					var artworkSource: String?
-
-					if artworkImage == nil {
-						artworkImage = await MediaRemoteManager.shared.fetchCurrentArtwork()
-						if artworkImage != nil {
-							artworkSource = "MediaRemote"
-						}
-					} else {
-						artworkSource = "Player"
-					}
-
-					if artworkImage == nil {
-						artworkImage = await artworkManager.fetchArtwork(
-							artist: entry.artist, track: entry.title, album: entry.album)
-						if artworkImage != nil {
-							artworkSource = UserDefaults.standard.get(\.artworkSource).rawValue
-						}
-					}
-
-					if artworkSource == "MediaRemote", let artwork = artworkImage {
-						await artworkManager.cacheArtwork(
-							artwork,
-							artist: entry.artist,
-							track: entry.title,
-							album: entry.album
-						)
-					}
-
-					appState.currentTrack.image = artworkImage
-
 					await sendNowPlaying(
 						entry: entry,
 						artist: artist,
@@ -119,12 +96,6 @@ final class UnifiedScrobbleManager: ObservableObject {
 					)
 
 					await playerManager.fetchFavoriteStateForCurrentTrack()
-
-					if UserDefaults.standard.get(\.showArtworkInDock) {
-						DockIconManager.shared.updateDockIcon(
-							with: appState.currentTrack.image
-						)
-					}
 				}
 				scheduleScrobble()
 			}
@@ -136,6 +107,65 @@ final class UnifiedScrobbleManager: ObservableObject {
 
 		default:
 			break
+		}
+	}
+
+	// MARK: - Artwork
+
+	/// How long MediaRemote gets to deliver the cover before the online lookup runs.
+	private static let localArtworkWait: Duration = .seconds(3)
+
+	/// Player artwork first: it's local, instant and exact. Online lookup is the last resort.
+	private func loadArtwork(for entry: LogEntry, playerArtwork: NSImage?) {
+		hasLocalArtwork = false
+		// Show the saved cover (or none) right away instead of the previous track's.
+		appState.currentTrack.image = artworkManager.getCachedArtwork(
+			artist: entry.artist, track: entry.title, album: entry.album)
+
+		if let playerArtwork {
+			applyArtwork(playerArtwork, for: entry, isLocal: true)
+			return
+		}
+
+		Task {
+			let deadline = ContinuousClock.now + Self.localArtworkWait
+			while ContinuousClock.now < deadline {
+				guard currentEntry === entry, !hasLocalArtwork else { return }
+				if let artwork = await MediaRemoteManager.shared.fetchCurrentArtwork(
+					title: entry.title, artist: entry.artist)
+				{
+					applyArtwork(artwork, for: entry, isLocal: true)
+					return
+				}
+				try? await Task.sleep(for: .milliseconds(500))
+			}
+
+			guard currentEntry === entry, !hasLocalArtwork,
+				appState.currentTrack.image == nil
+			else { return }
+			if let artwork = await artworkManager.fetchArtwork(
+				artist: entry.artist, track: entry.title, album: entry.album)
+			{
+				applyArtwork(artwork, for: entry, isLocal: false)
+			}
+		}
+	}
+
+	private func applyArtwork(_ artwork: NSImage, for entry: LogEntry, isLocal: Bool) {
+		guard currentEntry === entry, !hasLocalArtwork else { return }
+		hasLocalArtwork = isLocal
+		appState.currentTrack.image = artwork
+
+		if isLocal {
+			// Saved so the Recently Played menu uses it instead of looking it up online.
+			Task {
+				await artworkManager.cacheArtwork(
+					artwork, artist: entry.artist, track: entry.title, album: entry.album)
+			}
+		}
+
+		if UserDefaults.standard.get(\.showArtworkInDock) {
+			DockIconManager.shared.updateDockIcon(with: artwork)
 		}
 	}
 

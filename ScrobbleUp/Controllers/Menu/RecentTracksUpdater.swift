@@ -21,6 +21,32 @@ final class RecentTracksUpdater {
 
 	private var trackInfoCache: [String: TrackInfo] = [:]
 	private var lastDisplayedTracks: [String] = []
+	private var displayedItems: [NSMenuItem] = []
+	private var artworkObserver: NSObjectProtocol?
+
+	init() {
+		// Covers often arrive after the row was drawn (from MediaRemote or an online lookup).
+		artworkObserver = NotificationCenter.default.addObserver(
+			forName: .artworkCached, object: nil, queue: .main
+		) { [weak self] note in
+			guard let key = note.object as? String else { return }
+			MainActor.assumeIsolated { self?.applyCachedArtwork(forKey: key) }
+		}
+	}
+
+	deinit {
+		if let artworkObserver { NotificationCenter.default.removeObserver(artworkObserver) }
+	}
+
+	@MainActor
+	private func applyCachedArtwork(forKey key: String) {
+		for item in displayedItems where item.representedObject as? String == key {
+			guard let view = item.view as? RecentlyPlayedMenuItemView,
+				let artwork = artworkManager.getCachedArtwork(forKey: key)
+			else { continue }
+			view.image = ImageHelpers.styleForMenu(artwork)
+		}
+	}
 
 	// MARK: - Public API
 
@@ -68,6 +94,7 @@ final class RecentTracksUpdater {
 			}
 
 			self.lastDisplayedTracks = newTrackKeys
+			self.displayedItems = Array(items.prefix(visibleEntries.count))
 
 			// Hide unused items
 			items.dropFirst(entries.count).prefix(5 - entries.count).forEach {
@@ -139,6 +166,8 @@ final class RecentTracksUpdater {
 	// MARK: - Artwork Loading
 
 	private func loadArtwork(for entry: LogEntry, into item: NSMenuItem) {
+		// The playing track gets its cover from the player; the menu picks it up from the cache.
+		if isCurrentTrack(entry) { return }
 		Task {
 			if let artwork = await artworkManager.fetchArtwork(
 				artist: entry.artist,
@@ -148,6 +177,15 @@ final class RecentTracksUpdater {
 				updateItemArtwork(item, with: artwork, for: entry)
 			}
 		}
+	}
+
+	private func isCurrentTrack(_ entry: LogEntry) -> Bool {
+		let current = AppState.shared.currentTrack
+		return CacheHelpers.makeCacheKey(for: entry)
+			== CacheHelpers.makeCacheKey(
+				artist: current.artist.trimmingCharacters(in: .whitespaces),
+				track: current.title.trimmingCharacters(in: .whitespaces),
+				album: current.album?.trimmingCharacters(in: .whitespaces))
 	}
 
 	@MainActor

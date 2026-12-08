@@ -51,10 +51,19 @@ final class MediaRemoteManager: ObservableObject {
 		mediaController.stopListening()
 	}
 
-	func fetchCurrentArtwork() async -> NSImage? {
-		return await withCheckedContinuation { continuation in
+	/// The now-playing artwork, but only if MediaRemote already reports this track;
+	/// right after a track change it can still hold the previous track's cover.
+	func fetchCurrentArtwork(title: String, artist: String) async -> NSImage? {
+		await withCheckedContinuation { continuation in
 			mediaController.getTrackInfo { trackInfo in
-				continuation.resume(returning: trackInfo?.payload.artwork)
+				guard let payload = trackInfo?.payload,
+					payload.title?.caseInsensitiveCompare(title) == .orderedSame,
+					payload.artist?.caseInsensitiveCompare(artist) == .orderedSame
+				else {
+					continuation.resume(returning: nil)
+					return
+				}
+				continuation.resume(returning: payload.artwork)
 			}
 		}
 	}
