@@ -291,11 +291,7 @@ final class RecentTracksUpdater {
 		Task { [weak self] in
 			guard let self = self else { return }
 
-			async let artistsTask = lastFm.fetchSimilarArtists(
-				artist: entry.artist,
-				autocorrect: true,
-				limit: 7
-			)
+			async let artistsTask = self.similarArtistNames(for: entry.artist)
 			async let tracksTask = lastFm.fetchSimilarTracks(
 				artist: entry.artist,
 				track: entry.title,
@@ -325,8 +321,17 @@ final class RecentTracksUpdater {
 		}
 	}
 
+	/// Last.fm when the user has set up their own API key, otherwise ListenBrainz.
+	private func similarArtistNames(for artist: String) async -> [String]? {
+		if lastFm.apiKey != nil {
+			return await lastFm.fetchSimilarArtists(artist: artist, autocorrect: true, limit: 7)?
+				.map(\.name)
+		}
+		return await ListenBrainzManager.shared.fetchSimilarArtists(artist: artist, limit: 7)
+	}
+
 	private func insertSimilarArtists(
-		_ artists: [ArtistSimilar],
+		_ artists: [String],
 		into subMenu: NSMenu,
 		after header: NSMenuItem,
 		before tracksHeader: NSMenuItem
@@ -390,17 +395,17 @@ final class RecentTracksUpdater {
 	}
 
 	private func insertArtistMenuItems(
-		_ artists: [ArtistSimilar], into menu: NSMenu, startingAt startIndex: Int
+		_ artists: [String], into menu: NSMenu, startingAt startIndex: Int
 	) {
 		var insertIndex = startIndex
 		for artist in artists {
 			let menuItem = NSMenuItem(
-				title: artist.name,
+				title: artist,
 				action: #selector(MenuActions.openArtistPage(_:)),
 				keyEquivalent: ""
 			)
 			menuItem.target = menuActions
-			menuItem.representedObject = ["artist": artist.name]
+			menuItem.representedObject = ["artist": artist]
 			menuItem.isEnabled = true
 			menuItem.truncateTitle(maxWidth: 200)
 			menu.insertItem(menuItem, at: insertIndex)

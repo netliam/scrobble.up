@@ -127,6 +127,28 @@ actor MusicBrainzService {
 		}
 	}
 
+	// MARK: - Artist Search
+
+	func lookupArtistMBID(artist: String) async throws -> String? {
+		let cacheKey = "artist:\(artist.lowercased())"
+		if let cachedMBID = mbidCache[cacheKey] { return cachedMBID }
+
+		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+
+		let query =
+			"artist:\"\(cleanSearchString(artist))\""
+			.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+		guard
+			let url = URL(
+				string: "https://musicbrainz.org/ws/2/artist?query=\(query)&limit=1&fmt=json")
+		else { return nil }
+
+		let json = try await http.getJSON(url: url, headers: nil)
+		let mbid = (json["artists"] as? [[String: Any]])?.first?["id"] as? String
+		if let mbid { mbidCache[cacheKey] = mbid }
+		return mbid
+	}
+
 	// MARK: - Private Helpers
 
 	private func searchMusicBrainz(query: String) async throws -> String? {

@@ -45,6 +45,31 @@ final class ListenBrainzManager: ObservableObject {
 		self.artwork = ListenBrainzArtworkService(config: config)
 	}
 
+	// MARK: - Similar Artists
+
+	/// The algorithm ListenBrainz uses on its own artist pages; the Labs API requires one.
+	private static let similarArtistsAlgorithm =
+		"session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30"
+
+	/// Similar artist names from the ListenBrainz Labs API. Needs no account.
+	func fetchSimilarArtists(artist: String, limit: Int) async -> [String]? {
+		guard let mbid = try? await config.musicBrainz.lookupArtistMBID(artist: artist),
+			var components = URLComponents(
+				string: "https://labs.api.listenbrainz.org/similar-artists/json")
+		else { return nil }
+		components.queryItems = [
+			URLQueryItem(name: "artist_mbids", value: mbid),
+			URLQueryItem(name: "algorithm", value: Self.similarArtistsAlgorithm),
+		]
+		guard let url = components.url,
+			let data = try? await config.http.get(url: url),
+			let results = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+		else { return nil }
+
+		// Results come sorted by score, highest first.
+		return Array(results.compactMap { $0["name"] as? String }.prefix(limit))
+	}
+
 	// MARK: - Authentication
 
 	func validateToken(_ token: String, baseURL: String? = nil) async throws -> String {
