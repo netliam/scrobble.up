@@ -92,3 +92,11 @@ enum ArtworkSource: String, CaseIterable, Codable {
 	case lastFm = "lastFm"
 	case musicBrainz = "musicBrainz"
 }
+
+// MARK: - SimilarSource
+
+/// Where Recently Played submenus get similar artists and tracks.
+enum SimilarSource: String, CaseIterable, Codable {
+	case lastFm = "lastFm"
+	case listenBrainz = "listenBrainz"
+}

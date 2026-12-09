@@ -24,7 +24,7 @@ final class RecentTracksUpdater {
 	private var similarArtistsCache: [String: (fetched: Date, names: [String])] = [:]
 	/// Lookups still queued or running, so rows by the same artist share one request.
 	private var similarArtistsInFlight: [String: Task<[String]?, Never>] = [:]
-	private var similarTracksCache: [String: (fetched: Date, tracks: [TrackSimilar])] = [:]
+	private var similarTracksCache: [String: (fetched: Date, tracks: [SimilarTrack])] = [:]
 	/// NSMenu holds its delegate weakly, so keep each submenu's loader alive here.
 	private var submenuLoaders: [ObjectIdentifier: SubmenuLoader] = [:]
 	private var lastDisplayedTracks: [String] = []
@@ -343,9 +343,16 @@ final class RecentTracksUpdater {
 		}
 	}
 
-	/// Last.fm when the user has set up their own API key, otherwise ListenBrainz.
+	/// The source picked in Settings; Last.fm needs the user's own API key, so without one
+	/// this falls back to ListenBrainz.
+	private var similarSource: SimilarSource {
+		lastFm.apiKey == nil ? .listenBrainz : UserDefaults.standard.get(\.similarSource)
+	}
+
 	private func similarArtistNames(for artist: String) async -> [String]? {
-		let key = artist.lowercased()
+		let source = similarSource
+		// Keyed by source so switching it in Settings doesn't show the other source's results.
+		let key = "\(source.rawValue):\(artist.lowercased())"
 		if let cached = similarArtistsCache[key],
 			Date().timeIntervalSince(cached.fetched) < Self.similarCacheLifetime
 		{
@@ -353,7 +360,7 @@ final class RecentTracksUpdater {
 		}
 		if let pending = similarArtistsInFlight[key] { return await pending.value }
 
-		let task = Task { await self.fetchSimilarArtistNames(for: artist) }
+		let task = Task { await self.fetchSimilarArtistNames(for: artist, from: source) }
 		similarArtistsInFlight[key] = task
 		let names = await task.value
 		similarArtistsInFlight[key] = nil
@@ -362,27 +369,41 @@ final class RecentTracksUpdater {
 		return names
 	}
 
-	private func fetchSimilarArtistNames(for artist: String) async -> [String]? {
-		if lastFm.apiKey != nil {
+	private func fetchSimilarArtistNames(
+		for artist: String, from source: SimilarSource
+	) async -> [String]? {
+		switch source {
+		case .lastFm:
 			await RateLimiter.lastFm.waitIfNeeded()
 			return await lastFm.fetchSimilarArtists(artist: artist, autocorrect: true, limit: 7)?
 				.map(\.name)
+		case .listenBrainz:
+			await RateLimiter.listenBrainz.waitIfNeeded()
+			return await ListenBrainzManager.shared.fetchSimilarArtists(artist: artist, limit: 7)
 		}
-		await RateLimiter.listenBrainz.waitIfNeeded()
-		return await ListenBrainzManager.shared.fetchSimilarArtists(artist: artist, limit: 7)
 	}
 
-	private func similarTracks(artist: String, track: String) async -> [TrackSimilar]? {
-		let key = CacheHelpers.makeCacheKey(artist: artist, track: track)
+	private func similarTracks(artist: String, track: String) async -> [SimilarTrack]? {
+		let source = similarSource
+		let key = "\(source.rawValue):" + CacheHelpers.makeCacheKey(artist: artist, track: track)
 		if let cached = similarTracksCache[key],
 			Date().timeIntervalSince(cached.fetched) < Self.similarCacheLifetime
 		{
 			return cached.tracks
 		}
 
-		await RateLimiter.lastFm.waitIfNeeded()
-		let tracks = await lastFm.fetchSimilarTracks(
-			artist: artist, track: track, autocorrect: true, limit: 7)
+		let tracks: [SimilarTrack]?
+		switch source {
+		case .lastFm:
+			await RateLimiter.lastFm.waitIfNeeded()
+			tracks = await lastFm.fetchSimilarTracks(
+				artist: artist, track: track, autocorrect: true, limit: 7)?
+				.map { SimilarTrack(title: $0.name, artist: $0.artist.name) }
+		case .listenBrainz:
+			await RateLimiter.listenBrainz.waitIfNeeded()
+			tracks = await ListenBrainzManager.shared.fetchSimilarTracks(
+				artist: artist, track: track, limit: 7)
+		}
 		if let tracks { similarTracksCache[key] = (Date(), tracks) }
 		return tracks
 	}
@@ -408,7 +429,7 @@ final class RecentTracksUpdater {
 	}
 
 	private func insertSimilarTracks(
-		_ tracks: [TrackSimilar],
+		_ tracks: [SimilarTrack],
 		into subMenu: NSMenu,
 		after header: NSMenuItem
 	) {
@@ -471,24 +492,24 @@ final class RecentTracksUpdater {
 	}
 
 	private func insertTrackMenuItems(
-		_ tracks: [TrackSimilar], into menu: NSMenu, startingAt startIndex: Int
+		_ tracks: [SimilarTrack], into menu: NSMenu, startingAt startIndex: Int
 	) {
 		var insertIndex = startIndex
 		for track in tracks {
 			let menuItem = NSMenuItem(
-				title: track.name,
+				title: track.title,
 				action: #selector(MenuActions.openTrackPage(_:)),
 				keyEquivalent: ""
 			)
 			menuItem.target = menuActions
 			menuItem.representedObject = [
-				"artist": track.artist.name,
-				"title": track.name,
+				"artist": track.artist,
+				"title": track.title,
 			]
 			menuItem.isEnabled = true
 
 			let view = RecentlyPlayedMenuItemView(width: 260)
-			view.configure(title: track.name, subtitle: track.artist.name, image: nil)
+			view.configure(title: track.title, subtitle: track.artist, image: nil)
 			menuItem.view = view
 
 			menu.insertItem(menuItem, at: insertIndex)

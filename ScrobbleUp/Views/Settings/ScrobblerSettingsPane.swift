@@ -13,6 +13,7 @@ struct ScrobblerSettingsPane: View {
 	@AppStorage(\.openLinksWith) private var openLinksWith
 	@AppStorage(\.syncLikes) private var syncLikes
 	@AppStorage(\.artworkSource) private var artworkSource
+	@AppStorage(\.similarSource) private var similarSource
 	@AppStorage(\.scrobbleTrackAt) private var scrobbleTrackAt
 
 	var body: some View {
@@ -57,6 +58,17 @@ struct ScrobblerSettingsPane: View {
 					Text(artworkSourceDescription)
 						.font(.caption)
 						.foregroundColor(.secondary)
+				}
+				VStack(alignment: .leading, spacing: 4) {
+					Picker("Similar artists & tracks from", selection: $similarSource) {
+						Text("Last.fm").tag(SimilarSource.lastFm)
+						Text("ListenBrainz").tag(SimilarSource.listenBrainz)
+					}
+					if similarSource == .lastFm && LastFmManager.shared.apiKey == nil {
+						Text("Last.fm needs your own API key, so ListenBrainz is used until you add one.")
+							.font(.caption)
+							.foregroundColor(.secondary)
+					}
 				}
 				VStack(alignment: .leading, spacing: 4) {
 					Button("Clear Artwork Cache") {

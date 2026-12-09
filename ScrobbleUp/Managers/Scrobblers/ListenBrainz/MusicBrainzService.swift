@@ -25,8 +25,6 @@ actor MusicBrainzService {
 			return cachedMBID
 		}
 
-		await RateLimiter.musicBrainz.waitIfNeeded()
-
 		let cleanTrack = cleanSearchString(track)
 		let cleanArtist = cleanSearchString(artist)
 
@@ -38,7 +36,6 @@ actor MusicBrainzService {
 		}
 
 		// Try without quotes
-		await RateLimiter.musicBrainz.waitIfNeeded()
 		if let mbid = try await searchMusicBrainz(
 			query: "recording:\(cleanTrack) AND artist:\(cleanArtist)"
 		) {
@@ -47,7 +44,6 @@ actor MusicBrainzService {
 		}
 
 		// Try simple search
-		await RateLimiter.musicBrainz.waitIfNeeded()
 		if let mbid = try await searchMusicBrainz(
 			query: "\(cleanTrack) \(cleanArtist)"
 		) {
@@ -61,8 +57,6 @@ actor MusicBrainzService {
 	// MARK: - Recording Info
 
 	func fetchRecordingReleases(mbid: String) async throws -> [[String: Any]]? {
-		await RateLimiter.musicBrainz.waitIfNeeded()
-
 		guard
 			let recordingURL = URL(
 				string: "https://musicbrainz.org/ws/2/recording/\(mbid)?inc=releases&fmt=json")
@@ -71,7 +65,7 @@ actor MusicBrainzService {
 		}
 
 		do {
-			let json = try await http.getJSON(url: recordingURL, headers: nil)
+			let json = try await getJSON(recordingURL)
 			return json["releases"] as? [[String: Any]]
 		} catch {
 			if case HTTPError.httpError(let statusCode, _) = error, statusCode != 503 {
@@ -84,8 +78,6 @@ actor MusicBrainzService {
 	// MARK: - Album Search
 
 	func searchRelease(artist: String, album: String) async throws -> String? {
-		await RateLimiter.musicBrainz.waitIfNeeded()
-
 		let query =
 			"release:\"\(album)\" AND artist:\"\(artist)\""
 			.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
@@ -98,7 +90,7 @@ actor MusicBrainzService {
 		}
 
 		do {
-			let json = try await http.getJSON(url: url, headers: nil)
+			let json = try await getJSON(url)
 			let releases = json["releases"] as? [[String: Any]]
 			return releases?.first?["id"] as? String
 		} catch {
@@ -115,8 +107,6 @@ actor MusicBrainzService {
 		let cacheKey = "artist:\(artist.lowercased())"
 		if let cachedMBID = mbidCache[cacheKey] { return cachedMBID }
 
-		await RateLimiter.musicBrainz.waitIfNeeded()
-
 		let query =
 			"artist:\"\(cleanSearchString(artist))\""
 			.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
@@ -125,13 +115,29 @@ actor MusicBrainzService {
 				string: "https://musicbrainz.org/ws/2/artist?query=\(query)&limit=1&fmt=json")
 		else { return nil }
 
-		let json = try await http.getJSON(url: url, headers: nil)
+		let json = try await getJSON(url)
 		let mbid = (json["artists"] as? [[String: Any]])?.first?["id"] as? String
 		if let mbid { mbidCache[cacheKey] = mbid }
 		return mbid
 	}
 
 	// MARK: - Private Helpers
+
+	/// Every MusicBrainz request goes through here: it waits its turn in the 1 request/s
+	/// queue and retries a 503 (MusicBrainz's "slow down") after backing off.
+	private func getJSON(_ url: URL) async throws -> [String: Any] {
+		var retries = 0
+		while true {
+			await RateLimiter.musicBrainz.waitIfNeeded()
+			do {
+				return try await http.getJSON(url: url, headers: nil)
+			} catch HTTPError.httpError(statusCode: 503, _) where retries < 2 {
+				retries += 1
+				print("MusicBrainz busy (503), retrying in \(retries * 2)s")
+				try await Task.sleep(for: .seconds(retries * 2))
+			}
+		}
+	}
 
 	private func searchMusicBrainz(query: String) async throws -> String? {
 		guard
@@ -146,30 +152,23 @@ actor MusicBrainzService {
 
 		print("MusicBrainz search: \(query)")
 
-		do {
-			let json = try await http.getJSON(url: url, headers: nil)
-			guard let recordings = json["recordings"] as? [[String: Any]], !recordings.isEmpty
-			else {
-				print("   ℹ️ No results found")
-				return nil
-			}
-
-			if let mbid = recordings.first?["id"] as? String {
-				print("Found MBID: \(mbid)")
-				if let title = recordings.first?["title"] as? String {
-					print(" Recording title: \(title)")
-				}
-				return mbid
-			}
-			return nil
-		} catch {
-			if case HTTPError.httpError(let statusCode, _) = error, statusCode != 503 {
-				print("MusicBrainz search error: \(error)")
-			} else if case HTTPError.httpError(503, _) = error {
-				print("MusicBrainz temporarily unavailable (503)")
-			}
+		// Errors propagate: a failed request must not look like "no such recording", or the
+		// caller tries its next query straight away and the miss gets cached.
+		let json = try await getJSON(url)
+		guard let recordings = json["recordings"] as? [[String: Any]], !recordings.isEmpty
+		else {
+			print("   ℹ️ No results found")
 			return nil
 		}
+
+		if let mbid = recordings.first?["id"] as? String {
+			print("Found MBID: \(mbid)")
+			if let title = recordings.first?["title"] as? String {
+				print(" Recording title: \(title)")
+			}
+			return mbid
+		}
+		return nil
 	}
 
 	private func cleanSearchString(_ string: String) -> String {
