@@ -53,7 +53,16 @@ final class ListenBrainzManager: ObservableObject {
 
 	/// Similar artist names from the ListenBrainz Labs API. Needs no account.
 	func fetchSimilarArtists(artist: String, limit: Int) async -> [String]? {
-		guard let mbid = try? await config.musicBrainz.lookupArtistMBID(artist: artist),
+		// nil means the lookup failed and may be retried; an unknown artist has no similar artists.
+		let mbid: String
+		do {
+			guard let found = try await config.musicBrainz.lookupArtistMBID(artist: artist)
+			else { return [] }
+			mbid = found
+		} catch {
+			return nil
+		}
+		guard
 			var components = URLComponents(
 				string: "https://labs.api.listenbrainz.org/similar-artists/json")
 		else { return nil }

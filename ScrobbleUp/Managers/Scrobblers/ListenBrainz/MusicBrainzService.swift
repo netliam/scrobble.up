@@ -7,24 +7,6 @@
 
 import Foundation
 
-actor MusicBrainzRateLimiter {
-	static let shared = MusicBrainzRateLimiter()
-
-	private var lastRequestTime: Date?
-	private let minimumInterval: TimeInterval = 1.0
-
-	func waitIfNeeded() async {
-		if let lastRequest = lastRequestTime {
-			let elapsed = Date().timeIntervalSince(lastRequest)
-			if elapsed < minimumInterval {
-				let delay = minimumInterval - elapsed
-				try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-			}
-		}
-		lastRequestTime = Date()
-	}
-}
-
 /// Service for interacting with MusicBrainz API
 actor MusicBrainzService {
 	private let http: HTTPHelper
@@ -43,7 +25,7 @@ actor MusicBrainzService {
 			return cachedMBID
 		}
 
-		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+		await RateLimiter.musicBrainz.waitIfNeeded()
 
 		let cleanTrack = cleanSearchString(track)
 		let cleanArtist = cleanSearchString(artist)
@@ -56,7 +38,7 @@ actor MusicBrainzService {
 		}
 
 		// Try without quotes
-		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+		await RateLimiter.musicBrainz.waitIfNeeded()
 		if let mbid = try await searchMusicBrainz(
 			query: "recording:\(cleanTrack) AND artist:\(cleanArtist)"
 		) {
@@ -65,7 +47,7 @@ actor MusicBrainzService {
 		}
 
 		// Try simple search
-		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+		await RateLimiter.musicBrainz.waitIfNeeded()
 		if let mbid = try await searchMusicBrainz(
 			query: "\(cleanTrack) \(cleanArtist)"
 		) {
@@ -79,7 +61,7 @@ actor MusicBrainzService {
 	// MARK: - Recording Info
 
 	func fetchRecordingReleases(mbid: String) async throws -> [[String: Any]]? {
-		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+		await RateLimiter.musicBrainz.waitIfNeeded()
 
 		guard
 			let recordingURL = URL(
@@ -102,7 +84,7 @@ actor MusicBrainzService {
 	// MARK: - Album Search
 
 	func searchRelease(artist: String, album: String) async throws -> String? {
-		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+		await RateLimiter.musicBrainz.waitIfNeeded()
 
 		let query =
 			"release:\"\(album)\" AND artist:\"\(artist)\""
@@ -133,7 +115,7 @@ actor MusicBrainzService {
 		let cacheKey = "artist:\(artist.lowercased())"
 		if let cachedMBID = mbidCache[cacheKey] { return cachedMBID }
 
-		await MusicBrainzRateLimiter.shared.waitIfNeeded()
+		await RateLimiter.musicBrainz.waitIfNeeded()
 
 		let query =
 			"artist:\"\(cleanSearchString(artist))\""

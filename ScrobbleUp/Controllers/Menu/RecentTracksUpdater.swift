@@ -19,7 +19,14 @@ final class RecentTracksUpdater {
 
 	// MARK: - Cache
 
-	private var trackInfoCache: [String: TrackInfo] = [:]
+	/// Similar artists/tracks barely change, so reuse them for a day instead of refetching.
+	private static let similarCacheLifetime: TimeInterval = 24 * 60 * 60
+	private var similarArtistsCache: [String: (fetched: Date, names: [String])] = [:]
+	/// Lookups still queued or running, so rows by the same artist share one request.
+	private var similarArtistsInFlight: [String: Task<[String]?, Never>] = [:]
+	private var similarTracksCache: [String: (fetched: Date, tracks: [TrackSimilar])] = [:]
+	/// NSMenu holds its delegate weakly, so keep each submenu's loader alive here.
+	private var submenuLoaders: [ObjectIdentifier: SubmenuLoader] = [:]
 	private var lastDisplayedTracks: [String] = []
 	private var displayedItems: [NSMenuItem] = []
 	private var artworkObserver: NSObjectProtocol?
@@ -90,7 +97,7 @@ final class RecentTracksUpdater {
 					self.loadArtwork(for: entry, into: item)
 				}
 
-				self.loadTrackDetails(for: entry, into: item)
+				self.buildSubmenu(for: entry, item: item)
 			}
 
 			self.lastDisplayedTracks = newTrackKeys
@@ -204,57 +211,41 @@ final class RecentTracksUpdater {
 
 	// MARK: - Track Details & Submenu
 
-	private func loadTrackDetails(for entry: LogEntry, into item: NSMenuItem) {
-		let key = CacheHelpers.makeCacheKey(for: entry)
+	/// Builds the row's submenu without any network requests; the favorite state and
+	/// similar content load the first time the submenu opens.
+	private func buildSubmenu(for entry: LogEntry, item: NSMenuItem) {
+		if let old = item.submenu { submenuLoaders[ObjectIdentifier(old)] = nil }
 
-		if let cached = trackInfoCache[key] {
-			buildSubmenu(for: entry, trackInfo: cached, item: item)
-			return
-		}
-
-		Task { [weak self] in
-			guard let self else { return }
-			if let info = await lastFm.fetchTrackInfo(
-				artist: entry.artist,
-				track: entry.title
-			) {
-				self.trackInfoCache[key] = info
-				await MainActor.run {
-					self.buildSubmenu(for: entry, trackInfo: info, item: item)
-				}
-			}
-		}
-	}
-
-	private func buildSubmenu(for entry: LogEntry, trackInfo: TrackInfo, item: NSMenuItem) {
 		let subMenu = NSMenu()
 		subMenu.minimumWidth = 260
 
-		// Copy action
 		addCopyMenuItem(to: subMenu, entry: entry)
-
-		// Love/Favorite action
-		_ = addLoveMenuItem(to: subMenu, entry: entry, trackInfo: trackInfo)
+		let loveItem = addLoveMenuItem(to: subMenu)
 
 		subMenu.addItem(NSMenuItem.separator())
 
-		// Similar content sections
 		let (artistsHeader, artistsLoading) = addSectionHeaders(
 			to: subMenu, title: "Similar Artists")
 		subMenu.addItem(NSMenuItem.separator())
 		let (tracksHeader, tracksLoading) = addSectionHeaders(to: subMenu, title: "Similar Tracks")
 
+		let loader = SubmenuLoader { [weak self] in
+			guard let self else { return }
+			self.loadFavoriteState(into: loveItem, entry: entry)
+			self.loadSimilarContent(
+				for: entry,
+				subMenu: subMenu,
+				artistsHeader: artistsHeader,
+				artistsLoading: artistsLoading,
+				tracksHeader: tracksHeader,
+				tracksLoading: tracksLoading
+			)
+		}
+		submenuLoaders[ObjectIdentifier(subMenu)] = loader
+		subMenu.delegate = loader
+
 		item.isEnabled = true
 		item.submenu = subMenu
-
-		loadSimilarContent(
-			for: entry,
-			subMenu: subMenu,
-			artistsHeader: artistsHeader,
-			artistsLoading: artistsLoading,
-			tracksHeader: tracksHeader,
-			tracksLoading: tracksLoading
-		)
 	}
 
 	private func addCopyMenuItem(to menu: NSMenu, entry: LogEntry) {
@@ -268,24 +259,22 @@ final class RecentTracksUpdater {
 		menu.addItem(copyItem)
 	}
 
-	private func addLoveMenuItem(to menu: NSMenu, entry: LogEntry, trackInfo: TrackInfo)
-		-> NSMenuItem
-	{
+	private func addLoveMenuItem(to menu: NSMenu) -> NSMenuItem {
 		let loveItem = NSMenuItem(title: "Loading…", action: nil, keyEquivalent: "")
 		loveItem.isEnabled = false
 		menu.addItem(loveItem)
+		return loveItem
+	}
 
+	private func loadFavoriteState(into loveItem: NSMenuItem, entry: LogEntry) {
 		Task { [weak self] in
 			guard let self else { return }
 			let isFavorited = await playerManager.fetchFavoriteState(
-				title: trackInfo.name,
-				artist: trackInfo.artist.name
+				title: entry.title,
+				artist: entry.artist
 			)
-
 			self.updateLoveMenuItem(loveItem, isFavorited: isFavorited, entry: entry)
 		}
-
-		return loveItem
 	}
 
 	@MainActor
@@ -330,12 +319,7 @@ final class RecentTracksUpdater {
 			guard let self = self else { return }
 
 			async let artistsTask = self.similarArtistNames(for: entry.artist)
-			async let tracksTask = lastFm.fetchSimilarTracks(
-				artist: entry.artist,
-				track: entry.title,
-				autocorrect: true,
-				limit: 7
-			)
+			async let tracksTask = self.similarTracks(artist: entry.artist, track: entry.title)
 
 			let (similarArtists, similarTracks) = await (artistsTask, tracksTask)
             
@@ -361,11 +345,46 @@ final class RecentTracksUpdater {
 
 	/// Last.fm when the user has set up their own API key, otherwise ListenBrainz.
 	private func similarArtistNames(for artist: String) async -> [String]? {
+		let key = artist.lowercased()
+		if let cached = similarArtistsCache[key],
+			Date().timeIntervalSince(cached.fetched) < Self.similarCacheLifetime
+		{
+			return cached.names
+		}
+		if let pending = similarArtistsInFlight[key] { return await pending.value }
+
+		let task = Task { await self.fetchSimilarArtistNames(for: artist) }
+		similarArtistsInFlight[key] = task
+		let names = await task.value
+		similarArtistsInFlight[key] = nil
+		// Failures aren't cached, so the next open retries.
+		if let names { similarArtistsCache[key] = (Date(), names) }
+		return names
+	}
+
+	private func fetchSimilarArtistNames(for artist: String) async -> [String]? {
 		if lastFm.apiKey != nil {
+			await RateLimiter.lastFm.waitIfNeeded()
 			return await lastFm.fetchSimilarArtists(artist: artist, autocorrect: true, limit: 7)?
 				.map(\.name)
 		}
+		await RateLimiter.listenBrainz.waitIfNeeded()
 		return await ListenBrainzManager.shared.fetchSimilarArtists(artist: artist, limit: 7)
+	}
+
+	private func similarTracks(artist: String, track: String) async -> [TrackSimilar]? {
+		let key = CacheHelpers.makeCacheKey(artist: artist, track: track)
+		if let cached = similarTracksCache[key],
+			Date().timeIntervalSince(cached.fetched) < Self.similarCacheLifetime
+		{
+			return cached.tracks
+		}
+
+		await RateLimiter.lastFm.waitIfNeeded()
+		let tracks = await lastFm.fetchSimilarTracks(
+			artist: artist, track: track, autocorrect: true, limit: 7)
+		if let tracks { similarTracksCache[key] = (Date(), tracks) }
+		return tracks
 	}
 
 	private func insertSimilarArtists(
@@ -475,5 +494,20 @@ final class RecentTracksUpdater {
 			menu.insertItem(menuItem, at: insertIndex)
 			insertIndex += 1
 		}
+	}
+}
+
+/// Runs `onFirstOpen` the first time its submenu opens, so rows that are never hovered
+/// cost no network requests.
+final class SubmenuLoader: NSObject, NSMenuDelegate {
+	private var onFirstOpen: (() -> Void)?
+
+	init(onFirstOpen: @escaping () -> Void) {
+		self.onFirstOpen = onFirstOpen
+	}
+
+	func menuWillOpen(_ menu: NSMenu) {
+		onFirstOpen?()
+		onFirstOpen = nil
 	}
 }
