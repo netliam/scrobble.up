@@ -1,0 +1,61 @@
+{
+	"format": 1,
+	"name": "Compact",
+	"size": { "width": 320, "height": 76 },
+	"root": {
+		"type": "stack", "axis": "h", "spacing": 10,
+		"padding": 10,
+		"background": "material:regular",
+		"cornerRadius": 16,
+		"children": [
+			{
+				"type": "artwork", "contentMode": "fill",
+				"frame": { "width": 56, "height": 56 },
+				"cornerRadius": 8,
+				"action": "openPlayer", "help": "Open {player.name}"
+			},
+			{
+				"type": "stack", "axis": "v", "alignment": "leading", "spacing": 2,
+				"frame": { "maxWidth": "fill", "alignment": "leading" },
+				"children": [
+					{
+						"type": "text", "text": "{track.title}", "lineLimit": 1,
+						"font": { "size": 13, "weight": "semibold" }
+					},
+					{
+						"type": "text", "text": "{track.artist}", "lineLimit": 1,
+						"font": { "size": 12 }, "color": "secondary"
+					},
+					{ "type": "progress", "padding": { "top": 6 } }
+				]
+			},
+			{
+				"type": "stack", "axis": "h", "spacing": 12,
+				"children": [
+					{
+						"type": "symbol", "name": "backward.fill", "font": { "size": 13 },
+						"action": "previous", "help": "Previous"
+					},
+					{
+						"type": "stack", "axis": "z", "frame": { "width": 16, "height": 16 },
+						"action": "playPause", "help": "Play/Pause",
+						"children": [
+							{
+								"type": "symbol", "name": "pause.fill", "font": { "size": 16 },
+								"visible": "player.isPlaying"
+							},
+							{
+								"type": "symbol", "name": "play.fill", "font": { "size": 16 },
+								"visible": { "not": "player.isPlaying" }
+							}
+						]
+					},
+					{
+						"type": "symbol", "name": "forward.fill", "font": { "size": 13 },
+						"action": "next", "help": "Next"
+					}
+				]
+			}
+		]
+	}
+}

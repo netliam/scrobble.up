@@ -17,6 +17,8 @@ enum Keys {
 	static let showDesktopWidget = UserDefaultsKey("showDesktopWidget", defaultValue: false)
 	static let widgetWindowBehavior = UserDefaultsKey(
 		"widgetWindowBehavior", defaultValue: WidgetWindowBehavior.desktop)
+	/// A `WidgetLibrary.Entry` id: "builtin:<name>" or "user:<file name>".
+	static let selectedWidget = UserDefaultsKey("selectedWidget", defaultValue: "builtin:Artwork")
 
 	static let showCurrentTrackInStatusBar = UserDefaultsKey(
 		"showCurrentTrackInStatusBar", defaultValue: false)

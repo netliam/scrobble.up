@@ -1,0 +1,121 @@
+{
+	"format": 1,
+	"name": "Card",
+	"size": { "width": 220, "height": 336 },
+	"root": {
+		"type": "stack", "axis": "v", "spacing": 0,
+		"background": "material:regular",
+		"cornerRadius": 20,
+		"children": [
+			{
+				"type": "stack", "axis": "z", "alignment": "topTrailing",
+				"frame": { "width": 220, "height": 220 },
+				"clip": true,
+				"children": [
+					{
+						"type": "artwork", "contentMode": "fill",
+						"frame": { "width": 220, "height": 220 },
+						"action": "openPlayer", "help": "Open {player.name}"
+					},
+					{
+						"type": "stack", "axis": "v",
+						"padding": 8,
+						"visible": { "all": ["hovering", "canLove"] },
+						"children": [
+							{
+								"type": "stack", "axis": "z",
+								"frame": { "width": 16, "height": 16 },
+								"padding": 8,
+								"background": { "color": "black", "opacity": 0.3 },
+								"cornerRadius": 16,
+								"action": "love",
+								"children": [
+									{
+										"type": "symbol", "name": "heart.fill", "color": "pink",
+										"font": { "size": 16, "weight": "medium" },
+										"visible": "track.loved"
+									},
+									{
+										"type": "symbol", "name": "heart", "color": "white",
+										"font": { "size": 16, "weight": "medium" },
+										"visible": { "not": "track.loved" }
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			{
+				"type": "stack", "axis": "v", "spacing": 8,
+				"padding": { "top": 12, "leading": 14, "bottom": 14, "trailing": 14 },
+				"children": [
+					{
+						"type": "stack", "axis": "v", "alignment": "leading", "spacing": 1,
+						"frame": { "maxWidth": "fill", "alignment": "leading" },
+						"children": [
+							{
+								"type": "text", "text": "{track.title}", "lineLimit": 1,
+								"font": { "size": 14, "weight": "semibold" },
+								"action": "openTrackPage", "help": "Open track page"
+							},
+							{
+								"type": "text", "text": "{track.artist}", "lineLimit": 1,
+								"font": { "size": 12 }, "color": "secondary",
+								"action": "openArtistPage", "help": "Open artist page"
+							}
+						]
+					},
+					{
+						"type": "stack", "axis": "v", "spacing": 3,
+						"children": [
+							{ "type": "progress" },
+							{
+								"type": "stack", "axis": "h",
+								"children": [
+									{
+										"type": "text", "text": "{track.elapsed}",
+										"font": { "size": 10, "design": "monospaced" }, "color": "secondary"
+									},
+									{ "type": "spacer" },
+									{
+										"type": "text", "text": "{track.remaining}",
+										"font": { "size": 10, "design": "monospaced" }, "color": "secondary",
+										"visible": { "has": "track.duration" }
+									}
+								]
+							}
+						]
+					},
+					{
+						"type": "stack", "axis": "h", "spacing": 30,
+						"children": [
+							{
+								"type": "symbol", "name": "backward.fill", "font": { "size": 16 },
+								"action": "previous", "help": "Previous"
+							},
+							{
+								"type": "stack", "axis": "z", "frame": { "width": 22, "height": 22 },
+								"action": "playPause", "help": "Play/Pause",
+								"children": [
+									{
+										"type": "symbol", "name": "pause.fill", "font": { "size": 22 },
+										"visible": "player.isPlaying"
+									},
+									{
+										"type": "symbol", "name": "play.fill", "font": { "size": 22 },
+										"visible": { "not": "player.isPlaying" }
+									}
+								]
+							},
+							{
+								"type": "symbol", "name": "forward.fill", "font": { "size": 16 },
+								"action": "next", "help": "Next"
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

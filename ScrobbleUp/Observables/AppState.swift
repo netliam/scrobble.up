@@ -21,7 +21,21 @@ class AppState: ObservableObject {
 		var album: String? = nil
 	}
 
+	/// Where playback is. `elapsed` is the position at `updatedAt`, so nothing has to tick.
+	struct Playback: Equatable {
+		var isPlaying = false
+		var duration: TimeInterval?
+		var elapsed: TimeInterval = 0
+		var updatedAt = Date()
+
+		func elapsed(at date: Date) -> TimeInterval {
+			let position = isPlaying ? elapsed + date.timeIntervalSince(updatedAt) : elapsed
+			return duration.map { min(position, $0) } ?? position
+		}
+	}
+
 	@Published var currentTrack = CurrentTrack()
+	@Published var playback = Playback()
 	@Published var currentActivePlayer: MusicSource?
 
 	var isCurrentTrackFavorited: Bool {

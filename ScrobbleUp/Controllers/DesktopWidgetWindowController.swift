@@ -20,9 +20,16 @@ final class DesktopWidgetWindowController {
 
 	private var window: NSWindow?
 	private var cancellables = Set<AnyCancellable>()
+	/// Room around the widget for its shadow.
+	private let margin = 20.0
 
 	private init() {
 		observeSettings()
+
+		WidgetLibrary.shared.$current
+			.dropFirst()
+			.sink { [weak self] definition in self?.show(definition) }
+			.store(in: &cancellables)
 
 		if UserDefaults.standard.get(\.showDesktopWidget) {
 			showWindow()
@@ -57,10 +64,6 @@ final class DesktopWidgetWindowController {
 			return
 		}
 
-		let contentView = DesktopWidgetView(appState: .shared)
-		let hostingView = NSHostingView(rootView: contentView)
-		hostingView.frame = NSRect(x: 0, y: 0, width: 200, height: 200)
-
 		let newWindow = DesktopWidgetWindow(
 			contentRect: NSRect(x: 100, y: 100, width: 200, height: 200),
 			styleMask: [.borderless],
@@ -68,7 +71,6 @@ final class DesktopWidgetWindowController {
 			defer: false
 		)
 
-		newWindow.contentView = hostingView
 		newWindow.isOpaque = false
 		newWindow.backgroundColor = .clear
 		newWindow.hasShadow = true
@@ -79,8 +81,25 @@ final class DesktopWidgetWindowController {
 		newWindow.acceptsMouseMovedEvents = true
 
 		self.window = newWindow
+		show(WidgetLibrary.shared.current)
 		updateWindowLevel()
 		newWindow.orderFrontRegardless()
+	}
+
+	/// Puts a widget in the window, resizing it around its top-left corner.
+	private func show(_ definition: WidgetDefinition) {
+		guard let window else { return }
+		let size = NSSize(
+			width: definition.size.width + margin * 2, height: definition.size.height + margin * 2)
+		// A new view identity, so the widget's state (hover, track-change timer) starts fresh.
+		window.contentView = NSHostingView(
+			rootView: WidgetView(definition: definition)
+				.frame(width: size.width, height: size.height)
+				.id(UUID()))
+		let frame = window.frame
+		window.setFrame(
+			NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
+			display: true)
 	}
 
 	func hideWindow() {

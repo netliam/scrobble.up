@@ -1,0 +1,77 @@
+{
+	"format": 1,
+	"name": "Artwork",
+	"size": { "width": 160, "height": 160 },
+	"trackChangedDuration": 5,
+	"root": {
+		"type": "stack", "axis": "z", "alignment": "bottom",
+		"cornerRadius": 16,
+		"children": [
+			{
+				"type": "artwork", "contentMode": "fill",
+				"frame": { "maxWidth": "fill", "maxHeight": "fill" }
+			},
+			{
+				"type": "stack", "axis": "v",
+				"frame": { "maxWidth": "fill" },
+				"padding": { "horizontal": 12, "vertical": 5 },
+				"background": "material:ultraThin",
+				"shadow": { "color": { "color": "black", "opacity": 0.3 }, "radius": 10, "y": 5 },
+				"visible": { "not": "trackChanged" },
+				"children": [
+					{
+						"type": "text", "text": "{track.title}", "lineLimit": 1,
+						"font": { "size": 13, "weight": "semibold" }, "color": "white"
+					}
+				]
+			},
+			{
+				"type": "stack", "axis": "v", "spacing": 2,
+				"frame": { "maxWidth": "fill", "maxHeight": "fill" },
+				"padding": { "horizontal": 12, "vertical": 5 },
+				"background": "material:ultraThin",
+				"visible": "trackChanged",
+				"children": [
+					{ "type": "spacer" },
+					{
+						"type": "text", "text": "{track.title}", "lineLimit": 1,
+						"font": { "size": 13, "weight": "semibold" }, "color": "white"
+					},
+					{
+						"type": "text", "text": "{track.artist}", "lineLimit": 1,
+						"font": { "size": 11 }, "color": { "color": "white", "opacity": 0.8 }
+					},
+					{ "type": "spacer" }
+				]
+			},
+			{
+				"type": "stack", "axis": "v",
+				"frame": { "maxWidth": "fill", "maxHeight": "fill", "alignment": "topTrailing" },
+				"padding": 8,
+				"visible": { "all": ["hovering", "canLove"] },
+				"children": [
+					{
+						"type": "stack", "axis": "z",
+						"frame": { "width": 16, "height": 16 },
+						"padding": 8,
+						"background": { "color": "black", "opacity": 0.3 },
+						"cornerRadius": 16,
+						"action": "love",
+						"children": [
+							{
+								"type": "symbol", "name": "heart.fill", "color": "pink",
+								"font": { "size": 16, "weight": "medium" },
+								"visible": "track.loved"
+							},
+							{
+								"type": "symbol", "name": "heart", "color": "white",
+								"font": { "size": 16, "weight": "medium" },
+								"visible": { "not": "track.loved" }
+							}
+						]
+					}
+				]
+			}
+		]
+	}
+}

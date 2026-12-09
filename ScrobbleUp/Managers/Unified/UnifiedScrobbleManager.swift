@@ -60,6 +60,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 				if let artwork = nowPlaying.artwork, !hasLocalArtwork, let entry = currentEntry {
 					applyArtwork(artwork, for: entry, isLocal: true)
 				}
+				updatePlayback(isPlaying: true, elapsed: nowPlaying.elapsed)
 				resume()
 			} else {
 				if currentTrackKey != nil { endCurrentTrack() }
@@ -83,6 +84,10 @@ final class UnifiedScrobbleManager: ObservableObject {
 				appState.currentTrack.title = title
 				appState.currentTrack.artist = artist
 				appState.currentTrack.album = album
+				appState.playback = .init(
+					isPlaying: true,
+					duration: duration > 0 ? TimeInterval(duration) : nil,
+					elapsed: nowPlaying.elapsed ?? 0)
 
 				loadArtwork(for: entry, playerArtwork: nowPlaying.artwork)
 
@@ -102,6 +107,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 
 		case .paused:
 			guard source == currentSource, playTime.isPlaying else { return }
+			updatePlayback(isPlaying: false, elapsed: nowPlaying.elapsed)
 			playTime.pause(at: Date())
 			cancelTimer()
 
@@ -190,6 +196,17 @@ final class UnifiedScrobbleManager: ObservableObject {
 		currentEntry = nil
 		playTime = PlayTime()
 		didScrobble = false
+		appState.playback = .init()
+	}
+
+	/// Players without a position (the per-app readers) keep counting from the last known one.
+	private func updatePlayback(isPlaying: Bool, elapsed: TimeInterval?) {
+		var playback = appState.playback
+		let now = Date()
+		playback.elapsed = elapsed ?? playback.elapsed(at: now)
+		playback.isPlaying = isPlaying
+		playback.updatedAt = now
+		appState.playback = playback
 	}
 
 	private func threshold(for duration: Int) -> TimeInterval {

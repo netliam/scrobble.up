@@ -8,13 +8,14 @@ import Combine
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-	case general, notifications, shortcuts, lastfm, listenbrainz, scrobbler
+	case general, widget, notifications, shortcuts, lastfm, listenbrainz, scrobbler
 
 	var id: Self { self }
 
 	var title: String {
 		switch self {
 		case .general: "General"
+		case .widget: "Widget"
 		case .notifications: "Notifications"
 		case .shortcuts: "Shortcuts"
 		case .lastfm: "Last.fm"
@@ -26,6 +27,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 	@ViewBuilder var icon: some View {
 		switch self {
 		case .general: Image(systemName: "gear")
+		case .widget: Image(systemName: "widget.small")
 		case .notifications: Image(systemName: "bell.badge.fill")
 		case .shortcuts: Image(systemName: "keyboard")
 		case .lastfm: Image("LastFm.logo").resizable().scaledToFit()
@@ -37,6 +39,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 	@ViewBuilder var content: some View {
 		switch self {
 		case .general: GeneralSettingsPane()
+		case .widget: WidgetSettingsPane()
 		case .notifications: NotificationsSettingsPane()
 		case .shortcuts: ShortcutSettingsPane()
 		case .lastfm: LastFmSettingsPane()
@@ -52,11 +55,14 @@ final class SettingsSelection: ObservableObject {
 }
 
 struct SettingsView: View {
-	@ObservedObject var selection: SettingsSelection
+	let selection: SettingsSelection
+	// The sidebar List writes its selection mid-update, so it gets local state rather than
+	// the @Published value (which would warn "Publishing changes from within view updates").
+	@State private var pane: SettingsPane = .general
 
 	var body: some View {
 		NavigationSplitView {
-			List(SettingsPane.allCases, selection: $selection.pane.optional) { pane in
+			List(SettingsPane.allCases, selection: $pane.optional) { pane in
 				Label {
 					Text(pane.title)
 				} icon: {
@@ -67,11 +73,12 @@ struct SettingsView: View {
 			.navigationSplitViewColumnWidth(180)
 			.toolbar(removing: .sidebarToggle)
 		} detail: {
-			selection.pane.content
+			pane.content
 				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-				.navigationTitle(selection.pane.title)
+				.navigationTitle(pane.title)
 		}
 		.frame(minWidth: 680, minHeight: 460)
+		.onReceive(selection.$pane) { pane = $0 }
 	}
 }
 

@@ -111,7 +111,8 @@ final class MediaRemoteManager: ObservableObject {
 			album: payload.album,
 			duration: durationMs,
 			source: source,
-			artwork: payload.artwork
+			artwork: payload.artwork,
+			elapsed: payload.currentElapsedTime
 		)
 	}
 

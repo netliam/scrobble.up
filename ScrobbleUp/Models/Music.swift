@@ -37,6 +37,8 @@ struct MusicInfo {
 	let duration: Int?
 	let source: MusicSource?
 	let artwork: NSImage?
+	/// Playback position in seconds when this event was received, if the player reports it.
+	let elapsed: TimeInterval?
 	let timestamp: Date = Date()
 
 	init(
@@ -46,7 +48,8 @@ struct MusicInfo {
 		album: String?,
 		duration: Int?,
 		source: MusicSource?,
-		artwork: NSImage? = nil
+		artwork: NSImage? = nil,
+		elapsed: TimeInterval? = nil
 	) {
 		self.state = state
 		self.title = title
@@ -55,5 +58,6 @@ struct MusicInfo {
 		self.duration = duration
 		self.source = source
 		self.artwork = artwork
+		self.elapsed = elapsed
 	}
 }
