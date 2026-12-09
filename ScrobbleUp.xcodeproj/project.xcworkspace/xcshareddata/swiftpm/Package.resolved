@@ -1,5 +1,5 @@
 {
-  "originHash" : "f95457f334d5fb609b522c8f97c25aa7f1dad6e9f4cb754d8c637d92c81cb310",
+  "originHash" : "10d42b9866c1661bf2a7a74b05c963eb16c2b25ee78a1b36b051ad903648579f",
   "pins" : [
     {
       "identity" : "keyboardshortcuts",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/rryam/MusadoraKit.git",
       "state" : {
-        "revision" : "000263b76ee8e6929dbe4c83dcd1e388edfa5cc6",
-        "version" : "9.2.0"
+        "revision" : "21bab1180628b89ac72df49261fc429a6bd3b7a1",
+        "version" : "10.3.1"
       }
     },
     {

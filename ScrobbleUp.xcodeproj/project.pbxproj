@@ -657,7 +657,7 @@
 			repositoryURL = "https://github.com/rryam/MusadoraKit.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 9.0.0;
+				minimumVersion = 10.0.0;
 			};
 		};
 		2D5CDFE92F061DA00056B4CF /* XCRemoteSwiftPackageReference "Sparkle" */ = {
