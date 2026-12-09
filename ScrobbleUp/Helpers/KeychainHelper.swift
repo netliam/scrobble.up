@@ -5,8 +5,20 @@ import Security
 /// application identifier (team + bundle ID), not to one signed binary, so app
 /// updates don't trigger the "wants to access the keychain" prompt.
 final class KeychainHelper {
-	static let shared = KeychainHelper()
-	private init() {}
+	static let shared = KeychainHelper(inMemory: isRunningTests)
+
+	/// Tests run inside the app, and reading the keychain there pops a prompt for the user's
+	/// saved logins that hangs the test run. Under tests, `shared` keeps values in memory.
+	static var isRunningTests: Bool {
+		ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+	}
+
+	/// nil when backed by the real keychain.
+	private var memory: [String: String]?
+
+	init(inMemory: Bool) {
+		memory = inMemory ? [:] : nil
+	}
 
 	private func query(_ key: String, dataProtection: Bool = true) -> [String: Any] {
 		[
@@ -18,6 +30,10 @@ final class KeychainHelper {
 	}
 
 	func set(_ value: String, for key: String) {
+		if memory != nil {
+			memory?[key] = value
+			return
+		}
 		// Builds without a provisioning profile (e.g. some Xcode runs) can't use the data
 		// protection keychain; fall back to the file-based one so the value still persists.
 		var status = write(value, for: key)
@@ -28,6 +44,7 @@ final class KeychainHelper {
 	}
 
 	func get(_ key: String) -> String? {
+		if let memory { return memory[key] }
 		if let value = read(query(key)) { return value }
 
 		let legacy = query(key, dataProtection: false)
@@ -51,6 +68,10 @@ final class KeychainHelper {
 	}
 
 	func remove(_ key: String) {
+		if memory != nil {
+			memory?[key] = nil
+			return
+		}
 		SecItemDelete(query(key) as CFDictionary)
 		// Also the old keychain, or the next get() would migrate the value right back.
 		SecItemDelete(query(key, dataProtection: false) as CFDictionary)

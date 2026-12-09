@@ -3,7 +3,27 @@ import Security
 import Testing
 @testable import scrobble_up
 
+/// The app under test never touches the keychain (see `KeychainHelper.isRunningTests`).
+struct KeychainTestModeTests {
+	@Test func sharedHelperStaysInMemoryUnderTests() {
+		#expect(KeychainHelper.isRunningTests)
+
+		let key = "test_memory_\(UUID().uuidString)"
+		KeychainHelper.shared.set("token-123", for: key)
+		#expect(KeychainHelper.shared.get(key) == "token-123")
+
+		KeychainHelper.shared.remove(key)
+		#expect(KeychainHelper.shared.get(key) == nil)
+	}
+}
+
+/// These use the real keychain, so they only run when asked for:
+/// `TEST_RUNNER_KEYCHAIN_TESTS=1 xcodebuild test …` (xcodebuild passes TEST_RUNNER_-prefixed
+/// variables on to the tests without the prefix).
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["KEYCHAIN_TESTS"] != nil))
 struct KeychainHelperTests {
+	private let keychain = KeychainHelper(inMemory: false)
+
 	@Test func removeAlsoDeletesLegacyItem() {
 		let key = "test_legacy_\(UUID().uuidString)"
 		let legacy: [String: Any] = [
@@ -16,17 +36,17 @@ struct KeychainHelperTests {
 		add[kSecValueData as String] = Data("old-session".utf8)
 		#expect(SecItemAdd(add as CFDictionary, nil) == errSecSuccess)
 
-		KeychainHelper.shared.remove(key)
+		keychain.remove(key)
 
-		#expect(KeychainHelper.shared.get(key) == nil)
+		#expect(keychain.get(key) == nil)
 	}
 
-	/// The test host has no provisioning profile, so this also covers the file-based fallback.
+	/// Builds without a provisioning profile also cover the file-based fallback here.
 	@Test func valueSurvivesSetGetAndRemove() {
 		let key = "test_roundtrip_\(UUID().uuidString)"
-		KeychainHelper.shared.set("token-123", for: key)
-		#expect(KeychainHelper.shared.get(key) == "token-123")
-		KeychainHelper.shared.remove(key)
-		#expect(KeychainHelper.shared.get(key) == nil)
+		keychain.set("token-123", for: key)
+		#expect(keychain.get(key) == "token-123")
+		keychain.remove(key)
+		#expect(keychain.get(key) == nil)
 	}
 }
