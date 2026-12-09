@@ -80,10 +80,15 @@ struct WidgetNodeView: View {
 				.foregroundStyle(color?.value ?? Color.primary)
 				.lineLimit(lineLimit)
 				.multilineTextAlignment(alignment)
-		case .artwork(let contentMode):
-			Image(nsImage: context.artwork)
+		case .artwork(let contentMode, let motion):
+			let still = Image(nsImage: context.artwork)
 				.resizable()
 				.aspectRatio(contentMode: contentMode)
+			if motion {
+				still.overlay { WidgetMotionArtworkView(contentMode: contentMode) }
+			} else {
+				still
+			}
 		case .symbol(let name, let font, let color):
 			Image(systemName: name.render(values))
 				.font(font?.value)

@@ -29,6 +29,20 @@ struct WidgetDefinitionTests {
 		#expect(children.count == 4)
 	}
 
+	@Test func artworkMotionDefaultsOff() throws {
+		let plain = try decode(widget(#"{"type": "artwork"}"#))
+		let moving = try decode(widget(#"{"type": "artwork", "motion": true}"#))
+		guard case .artwork(_, let plainMotion) = plain.root.kind,
+			case .artwork(_, let movingMotion) = moving.root.kind
+		else {
+			Issue.record("roots should be artwork nodes")
+			return
+		}
+		#expect(!plainMotion)
+		#expect(movingMotion)
+		#expect(moving.warnings.isEmpty)
+	}
+
 	@Test func templatesFillInValuesAndFallbacks() throws {
 		let template = try WidgetTemplate(parsing: "{track.artist} — {track.album|Unknown album}!")
 		let values = Values(strings: ["track.artist": "TV Girl"])

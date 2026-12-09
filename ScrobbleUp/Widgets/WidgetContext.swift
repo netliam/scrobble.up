@@ -52,6 +52,13 @@ final class WidgetContext: ObservableObject {
 
 	var isPlaying: Bool { appState.playback.isPlaying }
 
+	/// The current track's album, for looking up its moving cover.
+	var album: (artist: String, title: String)? {
+		let track = appState.currentTrack
+		guard let album = track.album, !album.isEmpty, track.artist != "-" else { return nil }
+		return (track.artist, album)
+	}
+
 	// MARK: - Values
 
 	/// The widget's values as of `date`; position values move with the clock.

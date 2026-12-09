@@ -8,7 +8,7 @@
 		"cornerRadius": 16,
 		"children": [
 			{
-				"type": "artwork", "contentMode": "fill",
+				"type": "artwork", "motion": true, "contentMode": "fill",
 				"frame": { "maxWidth": "fill", "maxHeight": "fill" }
 			},
 			{

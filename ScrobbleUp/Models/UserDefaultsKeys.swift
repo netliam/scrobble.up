@@ -19,6 +19,8 @@ enum Keys {
 		"widgetWindowBehavior", defaultValue: WidgetWindowBehavior.desktop)
 	/// A `WidgetLibrary.Entry` id: "builtin:<name>" or "user:<file name>".
 	static let selectedWidget = UserDefaultsKey("selectedWidget", defaultValue: "builtin:Artwork")
+	/// Lets `artwork` nodes with `"motion": true` play Apple Music's moving covers.
+	static let motionArtwork = UserDefaultsKey("motionArtwork", defaultValue: true)
 
 	static let showCurrentTrackInStatusBar = UserDefaultsKey(
 		"showCurrentTrackInStatusBar", defaultValue: false)

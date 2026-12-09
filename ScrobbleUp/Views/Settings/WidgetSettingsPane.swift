@@ -9,6 +9,7 @@ struct WidgetSettingsPane: View {
 	@AppStorage(\.showDesktopWidget) private var showDesktopWidget
 	@AppStorage(\.widgetWindowBehavior) private var widgetWindowBehavior
 	@AppStorage(\.selectedWidget) private var selectedWidget
+	@AppStorage(\.motionArtwork) private var motionArtwork
 	@ObservedObject private var library: WidgetLibrary = .shared
 	@State private var duplicateError: String?
 
@@ -40,6 +41,13 @@ struct WidgetSettingsPane: View {
 					}
 				}
 				if let entry = library.selectedEntry { status(of: entry) }
+
+				Toggle("Play moving album covers", isOn: $motionArtwork)
+				Text(
+					"Shows Apple Music's animated cover when an album has one. Needs Apple Music access, and loads the album's page from music.apple.com."
+				)
+				.font(.caption)
+				.foregroundColor(.secondary)
 
 				HStack {
 					Button("Duplicate") { duplicateSelected() }

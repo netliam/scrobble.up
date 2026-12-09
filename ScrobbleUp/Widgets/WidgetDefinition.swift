@@ -82,7 +82,7 @@ struct WidgetDefinition: Decodable {
 	]
 	private static let nodeKeys: Set<String> = [
 		"type", "axis", "spacing", "alignment", "children", "minLength", "text", "font", "color",
-		"lineLimit", "contentMode", "name", "shape", "fill", "stroke", "style", "track",
+		"lineLimit", "contentMode", "motion", "name", "shape", "fill", "stroke", "style", "track",
 		// modifiers
 		"frame", "padding", "background", "cornerRadius", "clip", "shadow", "opacity", "visible",
 		"transition", "action", "help",
@@ -156,7 +156,8 @@ struct WidgetNode: Decodable {
 		case text(
 			WidgetTemplate, font: WidgetFont?, color: WidgetColor?, lineLimit: Int?,
 			alignment: TextAlignment)
-		case artwork(contentMode: ContentMode)
+		/// `motion` plays the album's moving cover over the still one when Apple Music has it.
+		case artwork(contentMode: ContentMode, motion: Bool)
 		case symbol(name: WidgetTemplate, font: WidgetFont?, color: WidgetColor?)
 		case shape(WidgetShape, fill: WidgetFill?, stroke: WidgetColor?)
 		/// Playback position from 0 to 1.
@@ -172,7 +173,7 @@ struct WidgetNode: Decodable {
 
 	private enum CodingKeys: String, CodingKey {
 		case type, axis, spacing, alignment, children, minLength, text, font, color, lineLimit
-		case contentMode, name, shape, fill, stroke, style, track
+		case contentMode, motion, name, shape, fill, stroke, style, track
 	}
 
 	init(from decoder: Decoder) throws {
@@ -203,7 +204,9 @@ struct WidgetNode: Decodable {
 				throw DecodingError.dataCorruptedError(
 					forKey: .contentMode, in: c, debugDescription: "unknown content mode \"\(mode)\"")
 			}
-			kind = .artwork(contentMode: contentMode)
+			kind = .artwork(
+				contentMode: contentMode,
+				motion: try c.decodeIfPresent(Bool.self, forKey: .motion) ?? false)
 		case "symbol":
 			kind = .symbol(
 				name: try c.decode(WidgetTemplate.self, forKey: .name),

@@ -50,7 +50,7 @@ Every node has a `type`. Container nodes have `children`.
 | `stack` | `axis`: `h`/`v`/`z`, `spacing`, `alignment` | `HStack` / `VStack` / `ZStack` |
 | `spacer` | `minLength` | `Spacer` |
 | `text` | `text` (template), `font`, `color`, `lineLimit`, `alignment` | `Text` |
-| `artwork` | `contentMode`: `fill`/`fit` | `Image(nsImage:)` with the placeholder when missing |
+| `artwork` | `contentMode`: `fill`/`fit`; `motion`: `true` to play the moving cover | `Image(nsImage:)` with the placeholder when missing; with `motion`, a muted looping video fades in over it |
 | `symbol` | `name` (SF Symbol or binding), `font`, `color` | `Image(systemName:)` |
 | `shape` | `shape`: `rect`/`roundedRect`/`circle`/`capsule`, `fill`, `stroke` | `Shape` |
 | `progress` | `style`: `bar`/`ring`, `color`, `track` (track color) | shows `track.progress`; a bar is 4pt tall |
@@ -211,6 +211,17 @@ ScrobbleUp/Widgets/
 
 Tests: decoding (valid files, every error path), templates and conditions (pure functions), and
 a snapshot of each built-in rendered off-screen.
+
+## Moving covers
+
+`"motion": true` on an `artwork` node plays Apple Music's animated cover when the album has one.
+The Apple Music API doesn't give `editorialVideo` to third-party apps, so `MotionArtworkService`
+finds the album with the catalog search (needs Apple Music access; it never asks for it), then
+reads the `motionDetailSquare` HLS link from the album's public music.apple.com page. Up to three
+matching editions are tried, explicit first, since not every edition carries the video. Results,
+including "none", are cached per album for the session; failed requests aren't. The video is muted,
+loops, pauses with the music, and only appears once its first frame is ready. Settings › Widget has
+a "Play moving album covers" switch (on by default). Artwork and Card use it; Compact doesn't.
 
 ## Open questions
 

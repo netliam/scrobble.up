@@ -13,7 +13,7 @@
 				"clip": true,
 				"children": [
 					{
-						"type": "artwork", "contentMode": "fill",
+						"type": "artwork", "motion": true, "contentMode": "fill",
 						"frame": { "width": 220, "height": 220 },
 						"action": "openPlayer", "help": "Open {player.name}"
 					},
