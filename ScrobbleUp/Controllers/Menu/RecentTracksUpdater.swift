@@ -19,12 +19,15 @@ final class RecentTracksUpdater {
 
 	// MARK: - Cache
 
-	/// Similar artists/tracks barely change, so reuse them for a day instead of refetching.
-	private static let similarCacheLifetime: TimeInterval = 24 * 60 * 60
-	private var similarArtistsCache: [String: (fetched: Date, names: [String])] = [:]
+	/// Similar artists/tracks barely change, so keep them for a week, across launches.
+	private static let similarCacheLifetime: TimeInterval = 7 * 24 * 60 * 60
+	private let similarArtistsCache = ExpiringDiskCache<[String]>(
+		name: "SimilarArtists", lifetime: similarCacheLifetime)
+	private let similarTracksCache = ExpiringDiskCache<[SimilarTrack]>(
+		name: "SimilarTracks", lifetime: similarCacheLifetime)
 	/// Lookups still queued or running, so rows by the same artist share one request.
 	private var similarArtistsInFlight: [String: Task<[String]?, Never>] = [:]
-	private var similarTracksCache: [String: (fetched: Date, tracks: [SimilarTrack])] = [:]
+	private var similarTracksInFlight: [String: Task<[SimilarTrack]?, Never>] = [:]
 	/// NSMenu holds its delegate weakly, so keep each submenu's loader alive here.
 	private var submenuLoaders: [ObjectIdentifier: SubmenuLoader] = [:]
 	private var lastDisplayedTracks: [String] = []
@@ -96,6 +99,9 @@ final class RecentTracksUpdater {
 				if isNewTrack || needsArtwork {
 					self.loadArtwork(for: entry, into: item)
 				}
+				// Fetch similar content as the track joins the list, so opening its submenu
+				// reads the cache instead of waiting on the network.
+				if isNewTrack { self.prefetchSimilarContent(for: entry) }
 
 				self.buildSubmenu(for: entry, item: item)
 			}
@@ -212,7 +218,7 @@ final class RecentTracksUpdater {
 	// MARK: - Track Details & Submenu
 
 	/// Builds the row's submenu without any network requests; the favorite state and
-	/// similar content load the first time the submenu opens.
+	/// similar content (usually already cached by the prefetch) fill in when it first opens.
 	private func buildSubmenu(for entry: LogEntry, item: NSMenuItem) {
 		if let old = item.submenu { submenuLoaders[ObjectIdentifier(old)] = nil }
 
@@ -343,6 +349,15 @@ final class RecentTracksUpdater {
 		}
 	}
 
+	private func prefetchSimilarContent(for entry: LogEntry) {
+		Task { [weak self] in
+			guard let self else { return }
+			async let artists = self.similarArtistNames(for: entry.artist)
+			async let tracks = self.similarTracks(artist: entry.artist, track: entry.title)
+			_ = await (artists, tracks)
+		}
+	}
+
 	/// The source picked in Settings; Last.fm needs the user's own API key, so without one
 	/// this falls back to ListenBrainz.
 	private var similarSource: SimilarSource {
@@ -353,19 +368,15 @@ final class RecentTracksUpdater {
 		let source = similarSource
 		// Keyed by source so switching it in Settings doesn't show the other source's results.
 		let key = "\(source.rawValue):\(artist.lowercased())"
-		if let cached = similarArtistsCache[key],
-			Date().timeIntervalSince(cached.fetched) < Self.similarCacheLifetime
-		{
-			return cached.names
-		}
+		if let cached = similarArtistsCache[key] { return cached }
 		if let pending = similarArtistsInFlight[key] { return await pending.value }
 
 		let task = Task { await self.fetchSimilarArtistNames(for: artist, from: source) }
 		similarArtistsInFlight[key] = task
 		let names = await task.value
 		similarArtistsInFlight[key] = nil
-		// Failures aren't cached, so the next open retries.
-		if let names { similarArtistsCache[key] = (Date(), names) }
+		// Failures aren't cached, so the next refresh retries.
+		if let names { similarArtistsCache.set(names, for: key) }
 		return names
 	}
 
@@ -386,26 +397,31 @@ final class RecentTracksUpdater {
 	private func similarTracks(artist: String, track: String) async -> [SimilarTrack]? {
 		let source = similarSource
 		let key = "\(source.rawValue):" + CacheHelpers.makeCacheKey(artist: artist, track: track)
-		if let cached = similarTracksCache[key],
-			Date().timeIntervalSince(cached.fetched) < Self.similarCacheLifetime
-		{
-			return cached.tracks
-		}
+		if let cached = similarTracksCache[key] { return cached }
+		if let pending = similarTracksInFlight[key] { return await pending.value }
 
-		let tracks: [SimilarTrack]?
+		let task = Task { await self.fetchSimilarTracks(artist: artist, track: track, from: source) }
+		similarTracksInFlight[key] = task
+		let tracks = await task.value
+		similarTracksInFlight[key] = nil
+		if let tracks { similarTracksCache.set(tracks, for: key) }
+		return tracks
+	}
+
+	private func fetchSimilarTracks(
+		artist: String, track: String, from source: SimilarSource
+	) async -> [SimilarTrack]? {
 		switch source {
 		case .lastFm:
 			await RateLimiter.lastFm.waitIfNeeded()
-			tracks = await lastFm.fetchSimilarTracks(
+			return await lastFm.fetchSimilarTracks(
 				artist: artist, track: track, autocorrect: true, limit: 7)?
 				.map { SimilarTrack(title: $0.name, artist: $0.artist.name) }
 		case .listenBrainz:
 			await RateLimiter.listenBrainz.waitIfNeeded()
-			tracks = await ListenBrainzManager.shared.fetchSimilarTracks(
+			return await ListenBrainzManager.shared.fetchSimilarTracks(
 				artist: artist, track: track, limit: 7)
 		}
-		if let tracks { similarTracksCache[key] = (Date(), tracks) }
-		return tracks
 	}
 
 	private func insertSimilarArtists(
@@ -518,8 +534,8 @@ final class RecentTracksUpdater {
 	}
 }
 
-/// Runs `onFirstOpen` the first time its submenu opens, so rows that are never hovered
-/// cost no network requests.
+/// Runs `onFirstOpen` the first time its submenu opens, so a row's favorite state is only
+/// looked up when someone hovers it.
 final class SubmenuLoader: NSObject, NSMenuDelegate {
 	private var onFirstOpen: (() -> Void)?
 

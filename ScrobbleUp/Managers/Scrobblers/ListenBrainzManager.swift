@@ -10,7 +10,7 @@ import Foundation
 
 @MainActor
 /// A similar track from either Last.fm or ListenBrainz.
-struct SimilarTrack {
+struct SimilarTrack: Codable {
 	let title: String
 	let artist: String
 }
