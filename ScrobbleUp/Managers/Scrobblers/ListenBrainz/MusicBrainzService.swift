@@ -112,13 +112,23 @@ actor MusicBrainzService {
 			.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
 		guard
 			let url = URL(
-				string: "https://musicbrainz.org/ws/2/artist?query=\(query)&limit=1&fmt=json")
+				string: "https://musicbrainz.org/ws/2/artist?query=\(query)&limit=10&fmt=json")
 		else { return nil }
 
 		let json = try await getJSON(url)
-		let mbid = (json["artists"] as? [[String: Any]])?.first?["id"] as? String
+		let artists = json["artists"] as? [[String: Any]] ?? []
+		// The top hit can be a near miss ("George Crumb" for "Crumb"); prefer an exact name.
+		let exact = artists.first { Self.sameName($0["name"] as? String, artist) }
+		let mbid = (exact ?? artists.first)?["id"] as? String
 		if let mbid { mbidCache[cacheKey] = mbid }
 		return mbid
+	}
+
+	static func sameName(_ found: String?, _ wanted: String) -> Bool {
+		guard let found else { return false }
+		return found.compare(
+			wanted.trimmingCharacters(in: .whitespaces),
+			options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
 	}
 
 	// MARK: - Private Helpers
@@ -140,22 +150,12 @@ actor MusicBrainzService {
 	}
 
 	private func searchMusicBrainz(query: String) async throws -> String? {
-		guard
-			let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-			let url = URL(
-				string:
-					"https://musicbrainz.org/ws/2/recording?query=\(encodedQuery)&limit=5&fmt=json")
-		else {
-			print("Invalid MusicBrainz URL for query: \(query)")
-			return nil
-		}
-
 		print("MusicBrainz search: \(query)")
 
 		// Errors propagate: a failed request must not look like "no such recording", or the
 		// caller tries its next query straight away and the miss gets cached.
-		let json = try await getJSON(url)
-		guard let recordings = json["recordings"] as? [[String: Any]], !recordings.isEmpty
+		let recordings = try await searchRecordings(query: query, limit: 5)
+		guard !recordings.isEmpty
 		else {
 			print("   ℹ️ No results found")
 			return nil
@@ -169,6 +169,16 @@ actor MusicBrainzService {
 			return mbid
 		}
 		return nil
+	}
+
+	private func searchRecordings(query: String, limit: Int = 10) async throws -> [[String: Any]] {
+		guard
+			let encodedQuery = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+			let url = URL(
+				string:
+					"https://musicbrainz.org/ws/2/recording?query=\(encodedQuery)&limit=\(limit)&fmt=json")
+		else { return [] }
+		return try await getJSON(url)["recordings"] as? [[String: Any]] ?? []
 	}
 
 	private func cleanSearchString(_ string: String) -> String {

@@ -32,30 +32,7 @@ final class MenuActions: NSObject {
 	// MARK: - Player Selection
 
 	@objc func handlePlayerOverrideSelection(_ sender: NSMenuItem) {
-		let checkmark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
-			.configureForMenu(size: 20)
-		let automaticIcon = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?
-			.configureForMenu(size: 20)
-		let appleMusicIcon = NSImage(named: "Apple.Music.icon")?.configureForMenu(size: 20)
-		let spotifyIcon = NSImage(named: "Spotify.logo")?.configureForMenu(size: 20)
-
-		// Reset all icons in the menu
-		if let menu = sender.menu {
-			for item in menu.items where item.action == #selector(handlePlayerOverrideSelection(_:))
-			{
-				switch item.tag {
-				case 0: item.image = automaticIcon
-				case 1: item.image = appleMusicIcon
-				case 2: item.image = spotifyIcon
-				default: break
-				}
-			}
-		}
-
-		// Set checkmark on selected item
-		sender.image = checkmark
-
-		// Update preference
+		// The checkmark moves on the next open: MenuController.refreshMenu redraws it.
 		switch sender.tag {
 		case 0: UserDefaults.standard.set(.none, for: \.playerOverride)
 		case 1: UserDefaults.standard.set(.appleMusic, for: \.playerOverride)
@@ -75,38 +52,26 @@ final class MenuActions: NSObject {
 		let text = "\(artist) — \(title)"
 		NSPasteboard.general.clearContents()
 		NSPasteboard.general.setString(text, forType: .string)
-		notifications.infoCopied(type: .artistTitle)
+		notifications.infoCopied()
 	}
 
 	@objc func toggleTrackLove(_ sender: NSMenuItem) {
-		guard let payload = sender.representedObject as? [String: Any],
+		guard var payload = sender.representedObject as? [String: Any],
 			let artist = payload["artist"] as? String,
 			let title = payload["title"] as? String
 		else { return }
+		let target = !(payload["isFavorited"] as? Bool ?? false)
 
 		Task {
-			await playerManager.setFavoriteState(
-				title: title,
-				artist: artist
-			)
+			await playerManager.setFavoriteState(favorited: target, title: title, artist: artist)
 
-			let isFavorited = await playerManager.fetchFavoriteState(title: title, artist: artist)
-
-			await MainActor.run {
-				let newIsFavorited = !isFavorited.isFavoritedOnAnyService
-				sender.title = newIsFavorited ? "Unfavorite Track" : "Favorite Track"
-
-				let heartIcon = NSImage(
-					systemSymbolName: newIsFavorited ? "heart.fill" : "heart",
-					accessibilityDescription: nil
-				)?.configureForMenu(size: 16)
-				sender.image = heartIcon
-
-				if var newPayload = sender.representedObject as? [String: Any] {
-					newPayload["isFavorited"] = newIsFavorited
-					sender.representedObject = newPayload
-				}
-			}
+			sender.title = target ? "Unfavorite Track" : "Favorite Track"
+			sender.image = NSImage(
+				systemSymbolName: target ? "heart.fill" : "heart",
+				accessibilityDescription: nil
+			)?.configureForMenu(size: 16)
+			payload["isFavorited"] = target
+			sender.representedObject = payload
 		}
 	}
 
@@ -143,20 +108,6 @@ final class MenuActions: NSObject {
 	// MARK: - ListenBrainz Actions
 
 	@objc func openListenBrainzProfile() {
-		guard let username = ListenBrainzManager.shared.username else { return }
-		let baseURL = ListenBrainzManager.shared.baseURL
-		// Handle both listenbrainz.org and custom instances
-		let profileURL: String
-		if baseURL.contains("api.listenbrainz.org") {
-			profileURL = "https://listenbrainz.org/user/\(username)"
-		} else {
-			// Custom instance - try to derive web URL from API URL
-			let webURL = baseURL.replacingOccurrences(of: "/api", with: "").replacingOccurrences(
-				of: "api.", with: "")
-			profileURL = "\(webURL)/user/\(username)"
-		}
-		if let url = URL(string: profileURL) {
-			NSWorkspace.shared.open(url)
-		}
+		if let url = ListenBrainzManager.shared.profileURL { NSWorkspace.shared.open(url) }
 	}
 }

@@ -58,36 +58,6 @@ extension UserDefaults {
 		set(value.rawValue, forKey: key.key)
 	}
 
-	// MARK: - Codable
-
-	func getCodable<T: Codable>(_ keyPath: KeyPath<Keys.Type, UserDefaultsKey<T>>) -> T {
-		let key = Keys.self[keyPath: keyPath]
-		guard let data = data(forKey: key.key),
-			let value = try? JSONDecoder().decode(T.self, from: data)
-		else {
-			return key.defaultValue
-		}
-		return value
-	}
-
-	func setCodable<T: Codable>(_ value: T, for keyPath: KeyPath<Keys.Type, UserDefaultsKey<T>>) {
-		let key = Keys.self[keyPath: keyPath]
-		guard let data = try? JSONEncoder().encode(value) else { return }
-		set(data, forKey: key.key)
-	}
-
-	// MARK: - Subscript Access
-
-	subscript<T>(keyPath: KeyPath<Keys.Type, UserDefaultsKey<T>>) -> T {
-		get { get(keyPath) }
-		set { set(newValue, for: keyPath) }
-	}
-
-	subscript<T: RawRepresentable>(keyPath: KeyPath<Keys.Type, UserDefaultsKey<T>>) -> T {
-		get { get(keyPath) }
-		set { set(newValue, for: keyPath) }
-	}
-
 	// MARK: - Remove
 
 	func remove<T>(_ keyPath: KeyPath<Keys.Type, UserDefaultsKey<T>>) {

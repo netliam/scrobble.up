@@ -205,15 +205,16 @@ final class AppleMusicManager: ObservableObject {
 				limit: 5
 			)
 
-			return searchResponse.songs.first { song in
-				let titleMatch = song.title.localizedCaseInsensitiveCompare(title) == .orderedSame
-				let artistMatch =
-					song.artistName.localizedCaseInsensitiveCompare(artist) == .orderedSame
-				let albumMatch =
-					album == nil
-					|| song.albumTitle?.localizedCaseInsensitiveCompare(album!) == .orderedSame
-				return titleMatch && artistMatch && albumMatch
-			} ?? searchResponse.songs.first
+			// Only the same title and artist: a likes sync must never land on another song.
+			let matches = searchResponse.songs.filter { song in
+				song.title.localizedCaseInsensitiveCompare(title) == .orderedSame
+					&& song.artistName.localizedCaseInsensitiveCompare(artist) == .orderedSame
+			}
+			// Prefer the same album; another edition of the song is still the song.
+			return matches.first { song in
+				album.map { song.albumTitle?.localizedCaseInsensitiveCompare($0) == .orderedSame }
+					?? true
+			} ?? matches.first
 		} catch {
 			print("Search failed: \(error)")
 			return nil

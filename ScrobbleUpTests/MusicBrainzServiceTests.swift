@@ -36,3 +36,36 @@ struct MusicBrainzServiceTests {
 		#expect(BusyThenOKProtocol.requests == 2)
 	}
 }
+
+/// Answers artist searches with fixed results shaped like MusicBrainz's.
+final class SearchResultsProtocol: URLProtocol {
+	override class func canInit(with request: URLRequest) -> Bool { true }
+	override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+	override func startLoading() {
+		let body =
+			request.url!.path.hasSuffix("/artist")
+			? #"{"artists":[{"id":"george","name":"George Crumb"},{"id":"band","name":"Crumb"},{"id":"other-band","name":"Crumb"}]}"#
+			: #"{"recordings":[]}"#
+		let response = HTTPURLResponse(
+			url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+		client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+		client?.urlProtocol(self, didLoad: Data(body.utf8))
+		client?.urlProtocolDidFinishLoading(self)
+	}
+
+	override func stopLoading() {}
+}
+
+struct MusicBrainzSearchTests {
+	private let service: MusicBrainzService = {
+		let configuration = URLSessionConfiguration.ephemeral
+		configuration.protocolClasses = [SearchResultsProtocol.self]
+		let http = HTTPHelper(userAgent: "tests", session: URLSession(configuration: configuration))
+		return MusicBrainzService(http: http)
+	}()
+
+	@Test func artistLookupPrefersAnExactName() async throws {
+		#expect(try await service.lookupArtistMBID(artist: "Crumb") == "band")
+	}
+}

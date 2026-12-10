@@ -167,7 +167,7 @@ extension LogEntry {
 		save()
 	}
 
-	private func save() {
+	func save() {
 		try? managedObjectContext?.save()
 	}
 }
@@ -187,9 +187,15 @@ extension LogEntry {
 		return (try? context.fetch(request)) ?? []
 	}
 
-	static func fetchFailed(context: NSManagedObjectContext) -> [LogEntry] {
+	/// Last.fm rejects scrobbles older than 14 days, so failed ones past this aren't retried.
+	static func retryCutoff(now: Date = Date()) -> Date {
+		now.addingTimeInterval(-14 * 24 * 3600)
+	}
+
+	/// Plays still waiting on a service: failed sends, and sends cut off by a quit.
+	static func fetchUnsent(context: NSManagedObjectContext) -> [LogEntry] {
 		let request = NSFetchRequest<LogEntry>(entityName: "LogEntry")
-		request.predicate = NSPredicate(format: "scrobbleFailed == YES")
+		request.predicate = NSPredicate(format: "lastFmPending == YES OR listenBrainzPending == YES")
 		request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
 		return (try? context.fetch(request)) ?? []
 	}

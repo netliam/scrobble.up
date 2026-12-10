@@ -135,7 +135,7 @@ struct LastFmProfileView: View {
 							Button("Profile...") {
 								if let url = URL(
 									string: userInfo?.url.absoluteString
-										?? "https://www.last.fm/user/\(String(describing: lastFm.username))"
+										?? "https://www.last.fm/user/\(lastFm.username ?? "")"
 								) {
 									NSWorkspace.shared.open(url)
 								}

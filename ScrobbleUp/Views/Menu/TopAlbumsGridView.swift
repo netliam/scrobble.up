@@ -294,14 +294,16 @@ class AlbumArtworkView: NSView {
 		self.toolTip = "\(title)\n\(artist)\n\(playCount)"
 
 		if let url = artworkURL {
-			loadImage(from: url)
+			if url != requestedURL || imageView.image == nil { loadImage(from: url) }
 		} else {
+			requestedURL = nil
 			placeholderView.isHidden = false
 			imageView.isHidden = true
 		}
 	}
 
 	func reset() {
+		requestedURL = nil
 		imageView.image = nil
 		imageView.isHidden = true
 		placeholderView.isHidden = false
@@ -312,12 +314,17 @@ class AlbumArtworkView: NSView {
 		hidePopover()
 	}
 
+	/// The cover this tile is showing now; a download that finishes for an older one is dropped.
+	private var requestedURL: URL?
+
 	private func loadImage(from url: URL) {
+		requestedURL = url
 		Task {
 			do {
 				let (data, _) = try await URLSession.shared.data(from: url)
 				if let image = NSImage(data: data) {
 					await MainActor.run {
+						guard self.requestedURL == url else { return }
 						self.imageView.image = image
 						self.imageView.isHidden = false
 						self.placeholderView.isHidden = true

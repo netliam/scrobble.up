@@ -146,7 +146,7 @@ final class WidgetContext: ObservableObject {
 		case .copyTrack:
 			NSPasteboard.general.clearContents()
 			NSPasteboard.general.setString("\(track.artist) — \(track.title)", forType: .string)
-			NotificationsController.shared.infoCopied(type: .artistTitle)
+			NotificationsController.shared.infoCopied()
 		case .playPause:
 			MediaRemoteManager.shared.mediaController.togglePlayPause()
 		case .next:

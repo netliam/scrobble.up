@@ -37,9 +37,6 @@ final class ArtworkManager: @unchecked Sendable {
 	nonisolated(unsafe) private var notFoundCache: [String: Date] = [:]
 	private let notFoundLock = OSAllocatedUnfairLock<Void>(initialState: ())
 
-	nonisolated(unsafe) private var keyToHashMap: [String: String] = [:]
-	private let hashMapLock = OSAllocatedUnfairLock<Void>(initialState: ())
-
 	private init() {
 		MainActor.assumeIsolated {
 			imageCache.totalCostLimit = Self.imageCacheSizeLimit
@@ -57,29 +54,11 @@ final class ArtworkManager: @unchecked Sendable {
 
 	@MainActor
 	func getCachedArtwork(forKey cacheKey: String) -> NSImage? {
-		let imageHash = hashMapLock.withLock {
-			keyToHashMap[cacheKey]
-		}
-
-		if let hash = imageHash, let image = imageCache.object(forKey: hash as NSString) {
-			return image
-		}
-
 		return imageCache.object(forKey: cacheKey as NSString) ?? loadFromDisk(cacheKey)
 	}
 
 	func fetchArtwork(artist: String, track: String, album: String? = nil) async -> NSImage? {
 		let cacheKey = CacheHelpers.makeCacheKey(artist: artist, track: track, album: album)
-
-		let existingHash = hashMapLock.withLock {
-			keyToHashMap[cacheKey]
-		}
-
-		if let hash = existingHash,
-			let cachedImage = getCachedImage(forKey: hash)
-		{
-			return cachedImage
-		}
 
 		if let cachedImage = getCachedImage(forKey: cacheKey) ?? loadFromDisk(cacheKey) {
 			return cachedImage
@@ -88,7 +67,7 @@ final class ArtworkManager: @unchecked Sendable {
 		if let cachedURL = getCachedURL(forKey: cacheKey),
 			let image = await loadNSImage(from: cachedURL)
 		{
-			cacheImageWithHash(image, for: cacheKey)
+			cacheImage(image, for: cacheKey)
 			return image
 		}
 
@@ -116,7 +95,11 @@ final class ArtworkManager: @unchecked Sendable {
 		}
 
 		guard let artworkURL = artworkURL else {
-			_ = notFoundLock.withLock {
+			notFoundLock.withLock {
+				// Drop expired entries so the list doesn't grow by one per track forever.
+				notFoundCache = notFoundCache.filter {
+					Date().timeIntervalSince($0.value) < Self.notFoundRetryInterval
+				}
 				notFoundCache[cacheKey] = Date()
 			}
 			return nil
@@ -128,7 +111,7 @@ final class ArtworkManager: @unchecked Sendable {
 			return nil
 		}
 
-		cacheImageWithHash(image, for: cacheKey)
+		cacheImage(image, for: cacheKey)
 
 		return image
 	}
@@ -146,18 +129,18 @@ final class ArtworkManager: @unchecked Sendable {
 		notFoundLock.withLock {
 			notFoundCache.removeAll()
 		}
-		hashMapLock.withLock {
-			keyToHashMap.removeAll()
-		}
 	}
 
 	func cacheArtwork(_ image: NSImage, artist: String, track: String, album: String?) async {
 		let cacheKey = CacheHelpers.makeCacheKey(artist: artist, track: track, album: album)
-		cacheImageWithHash(image, for: cacheKey)
+		cacheImage(image, for: cacheKey)
 	}
 
 	@MainActor
-	func placeholder() -> NSImage {
+	func placeholder() -> NSImage { Self.placeholderImage }
+
+	@MainActor
+	private static let placeholderImage: NSImage = {
 		let size = NSSize(width: 64, height: 64)
 		let image = NSImage(size: size)
 		image.lockFocus()
@@ -171,7 +154,7 @@ final class ArtworkManager: @unchecked Sendable {
 		str.draw(at: NSPoint(x: 22, y: 16))
 		image.unlockFocus()
 		return image
-	}
+	}()
 
 	// MARK: - Private Methods
 
@@ -266,31 +249,16 @@ final class ArtworkManager: @unchecked Sendable {
 		}
 	}
 
-	// MARK: - Hash-based Deduplication
+	// MARK: - Memory Cache
 
 	@MainActor
-	private func cacheImageWithHash(_ image: NSImage, for cacheKey: String, saveToDisk: Bool = true) {
+	private func cacheImage(_ image: NSImage, for cacheKey: String, saveToDisk: Bool = true) {
 		let image = Self.downscaled(image)
 		if saveToDisk { writeToDisk(image, for: cacheKey) }
 		_ = notFoundLock.withLock { notFoundCache.removeValue(forKey: cacheKey) }
 		defer { NotificationCenter.default.post(name: .artworkCached, object: cacheKey) }
-		guard let tiffData = image.tiffRepresentation else {
-			let cost = Int(image.size.width * image.size.height * 4)
-			imageCache.setObject(image, forKey: cacheKey as NSString, cost: cost)
-			return
-		}
-
-		let hash = SHA256.hash(data: tiffData)
-		let hashString = hash.compactMap { String(format: "%02x", $0) }.joined()
-
-		if imageCache.object(forKey: hashString as NSString) == nil {
-			let cost = Int(image.size.width * image.size.height * 4)
-			imageCache.setObject(image, forKey: hashString as NSString, cost: cost)
-		}
-
-		hashMapLock.withLock {
-			keyToHashMap[cacheKey] = hashString
-		}
+		let cost = Int(image.size.width * image.size.height * 4)
+		imageCache.setObject(image, forKey: cacheKey as NSString, cost: cost)
 	}
 
 	@MainActor
@@ -347,7 +315,7 @@ final class ArtworkManager: @unchecked Sendable {
 	@MainActor
 	private func loadFromDisk(_ cacheKey: String) -> NSImage? {
 		guard let image = NSImage(contentsOf: Self.diskURL(for: cacheKey)) else { return nil }
-		cacheImageWithHash(image, for: cacheKey, saveToDisk: false)
+		cacheImage(image, for: cacheKey, saveToDisk: false)
 		return image
 	}
 

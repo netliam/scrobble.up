@@ -20,11 +20,12 @@ final class RecentTracksUpdater {
 	// MARK: - Cache
 
 	/// Similar artists/tracks barely change, so keep them for a week, across launches.
+	/// The file names are versioned: bump them when a lookup fix makes old results wrong.
 	private static let similarCacheLifetime: TimeInterval = 7 * 24 * 60 * 60
 	private let similarArtistsCache = ExpiringDiskCache<[String]>(
-		name: "SimilarArtists", lifetime: similarCacheLifetime)
+		name: "SimilarArtists-v2", lifetime: similarCacheLifetime)
 	private let similarTracksCache = ExpiringDiskCache<[SimilarTrack]>(
-		name: "SimilarTracks", lifetime: similarCacheLifetime)
+		name: "SimilarTracks-v3", lifetime: similarCacheLifetime)
 	/// Lookups still queued or running, so rows by the same artist share one request.
 	private var similarArtistsInFlight: [String: Task<[String]?, Never>] = [:]
 	private var similarTracksInFlight: [String: Task<[SimilarTrack]?, Never>] = [:]
@@ -101,7 +102,7 @@ final class RecentTracksUpdater {
 				}
 				// Fetch similar content as the track joins the list, so opening its submenu
 				// reads the cache instead of waiting on the network.
-				if isNewTrack { self.prefetchSimilarContent(for: entry) }
+				if isNewTrack && self.showSimilar { self.prefetchSimilarContent(for: entry) }
 
 				self.buildSubmenu(for: entry, item: item)
 			}
@@ -228,6 +229,16 @@ final class RecentTracksUpdater {
 		addCopyMenuItem(to: subMenu, entry: entry)
 		let loveItem = addLoveMenuItem(to: subMenu)
 
+		guard showSimilar else {
+			let loader = SubmenuLoader { [weak self] in
+				self?.loadFavoriteState(into: loveItem, entry: entry)
+			}
+			submenuLoaders[ObjectIdentifier(subMenu)] = loader
+			subMenu.delegate = loader
+			item.submenu = subMenu
+			return
+		}
+
 		subMenu.addItem(NSMenuItem.separator())
 
 		let (artistsHeader, artistsLoading) = addSectionHeaders(
@@ -291,7 +302,10 @@ final class RecentTracksUpdater {
 		item.title = isFavorite ? "Unfavorite Track" : "Favorite Track"
 		item.action = #selector(MenuActions.toggleTrackLove(_:))
 		item.target = menuActions
-		item.representedObject = ["artist": entry.artist, "title": entry.title]
+		// MenuActions.toggleTrackLove flips this row's own state, not the playing track's.
+		item.representedObject = [
+			"artist": entry.artist, "title": entry.title, "isFavorited": isFavorite,
+		] as [String: Any]
 		item.image = NSImage(
 			systemSymbolName: isFavorite ? "heart.fill" : "heart",
 			accessibilityDescription: nil
@@ -348,6 +362,9 @@ final class RecentTracksUpdater {
 			}
 		}
 	}
+
+	/// The Settings switch for the Similar Artists and Similar Tracks sections.
+	private var showSimilar: Bool { UserDefaults.standard.get(\.showSimilar) }
 
 	private func prefetchSimilarContent(for entry: LogEntry) {
 		Task { [weak self] in
@@ -452,7 +469,7 @@ final class RecentTracksUpdater {
 		guard let headerIndex = subMenu.items.firstIndex(of: header) else { return }
 
 		// Clear previous items after header
-		clearMenuItems(in: subMenu, startingAt: headerIndex + 1, untilSeparator: true)
+		clearMenuItems(in: subMenu, startingAt: headerIndex + 1)
 
 		let insertIndex = headerIndex + 1
 
@@ -463,22 +480,15 @@ final class RecentTracksUpdater {
 		}
 	}
 
+	/// Removes items from `startIndex` up to the next separator, or `stopItem` if it comes first.
 	private func clearMenuItems(
-		in menu: NSMenu, startingAt startIndex: Int, until stopItem: NSMenuItem
+		in menu: NSMenu, startingAt startIndex: Int, until stopItem: NSMenuItem? = nil
 	) {
-		let index = startIndex
-		while index < menu.items.count,
-			menu.items[index] !== stopItem,
-			!menu.items[index].isSeparatorItem
+		while startIndex < menu.items.count,
+			menu.items[startIndex] !== stopItem,
+			!menu.items[startIndex].isSeparatorItem
 		{
-			menu.removeItem(at: index)
-		}
-	}
-
-	private func clearMenuItems(in menu: NSMenu, startingAt startIndex: Int, untilSeparator: Bool) {
-		let index = startIndex
-		while index < menu.items.count, !menu.items[index].isSeparatorItem {
-			menu.removeItem(at: index)
+			menu.removeItem(at: startIndex)
 		}
 	}
 

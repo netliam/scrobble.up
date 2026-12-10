@@ -300,6 +300,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 		entry.date = start  // the retry sends this as the scrobble time
 		entry.lastFmPending = lastFmActive
 		entry.listenBrainzPending = listenBrainzActive
+		entry.save()  // so a quit mid-send still leaves the play pending for the retry
 
 		Task {
 			await submitPending(entry, duration: duration)
@@ -365,10 +366,8 @@ final class UnifiedScrobbleManager: ObservableObject {
 		isRetrying = true
 		defer { isRetrying = false }
 
-		let cutoff = Date().addingTimeInterval(-14 * 24 * 3600)  // Last.fm rejects older scrobbles
-		let failed = LogEntry.fetchFailed(context: context).reversed().filter {
-			($0.lastFmPending || $0.listenBrainzPending) && $0.date > cutoff
-		}
+		let cutoff = LogEntry.retryCutoff()
+		let failed = LogEntry.fetchUnsent(context: context).reversed().filter { $0.date > cutoff }
 		for entry in failed {
 			await submitPending(entry, duration: Int(entry.duration))
 			if entry.scrobbleFailed { break }

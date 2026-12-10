@@ -59,7 +59,12 @@ final class ListenBrainzManager: ObservableObject {
 
 	/// Similar artist names from the ListenBrainz Labs API. Needs no account.
 	func fetchSimilarArtists(artist: String, limit: Int) async -> [String]? {
-		// nil means the lookup failed and may be retried; an unknown artist has no similar artists.
+		await similarArtists(of: artist)?.prefix(limit).map(\.name)
+	}
+
+	/// Similar artists, highest score first. nil means the lookup failed and may be retried;
+	/// an unknown artist has none.
+	private func similarArtists(of artist: String) async -> [(mbid: String, name: String)]? {
 		let mbid: String
 		do {
 			guard let found = try await config.musicBrainz.lookupArtistMBID(artist: artist)
@@ -81,48 +86,47 @@ final class ListenBrainzManager: ObservableObject {
 			let results = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
 		else { return nil }
 
-		// Results come sorted by score, highest first.
-		return Array(results.compactMap { $0["name"] as? String }.prefix(limit))
+		return results.compactMap { result in
+			guard let mbid = result["artist_mbid"] as? String,
+				let name = result["name"] as? String
+			else { return nil }
+			return (mbid, name)
+		}
 	}
 
-	/// The Labs API's similar-recordings endpoint only accepts its own algorithm names.
-	private static let similarTracksAlgorithm =
-		"session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30"
+	/// Each artist's most-played track, by artist MBID. Shared by every song from that artist.
+	private var topTrackCache: [String: SimilarTrack?] = [:]
 
-	/// Similar tracks from the ListenBrainz Labs API. Needs no account.
+	/// The most-played track of each similar artist. ListenBrainz's per-track similarity data is
+	/// too sparse to fill a menu, while its similar artists are good. The popularity endpoint
+	/// needs a token, so this is empty when signed out.
 	func fetchSimilarTracks(artist: String, track: String, limit: Int) async -> [SimilarTrack]? {
-		// nil means the lookup failed and may be retried; an unknown recording has no similar tracks.
-		let mbid: String
-		do {
-			guard
-				let found = try await config.musicBrainz.lookupRecordingMBID(
-					artist: artist, track: track)
-			else { return [] }
-			mbid = found
-		} catch {
-			return nil
-		}
-		guard
-			var components = URLComponents(
-				string: "https://labs.api.listenbrainz.org/similar-recordings/json")
-		else { return nil }
-		components.queryItems = [
-			URLQueryItem(name: "recording_mbids", value: mbid),
-			URLQueryItem(name: "algorithm", value: Self.similarTracksAlgorithm),
-		]
-		guard let url = components.url,
-			let data = try? await config.http.get(url: url),
-			let results = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-		else { return nil }
+		guard let token = config.token else { return [] }
+		guard let artists = await similarArtists(of: artist) else { return nil }
 
-		// Results come sorted by score, highest first.
-		let tracks = results.compactMap { result -> SimilarTrack? in
-			guard let title = result["recording_name"] as? String,
-				let artist = result["artist_credit_name"] as? String
+		var tracks: [SimilarTrack] = []
+		for similar in artists.prefix(limit) {
+			if let cached = topTrackCache[similar.mbid] {
+				if let cached { tracks.append(cached) }
+				continue
+			}
+			await RateLimiter.listenBrainz.waitIfNeeded()
+			guard
+				let url = URL(
+					string: "\(config.baseURL)/1/popularity/top-recordings-for-artist/\(similar.mbid)"),
+				let data = try? await config.http.get(
+					url: url, headers: ["Authorization": "Token \(token)"]),
+				let results = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
 			else { return nil }
-			return SimilarTrack(title: title, artist: artist)
+
+			// Results come sorted by listen count, highest first.
+			let top = (results.first?["recording_name"] as? String).map {
+				SimilarTrack(title: $0, artist: similar.name)
+			}
+			topTrackCache[similar.mbid] = top
+			if let top { tracks.append(top) }
 		}
-		return Array(tracks.prefix(limit))
+		return tracks
 	}
 
 	// MARK: - Authentication
@@ -132,6 +136,16 @@ final class ListenBrainzManager: ObservableObject {
 		self.username = config.username
 		self.baseURL = config.baseURL
 		return username
+	}
+
+	/// The user's profile page, on the custom server's web host when one is set.
+	var profileURL: URL? {
+		guard let username else { return nil }
+		let web =
+			baseURL.contains("api.listenbrainz.org")
+			? "https://listenbrainz.org"
+			: baseURL.replacingOccurrences(of: "/api", with: "").replacingOccurrences(of: "api.", with: "")
+		return URL(string: "\(web)/user/\(username)")
 	}
 
 	func configure(token: String, username: String, baseURL: String? = nil) {

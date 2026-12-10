@@ -6,7 +6,8 @@ final class CoreDataStack {
 	static let shared = CoreDataStack()
 	let container: NSPersistentContainer
 
-	private init() {
+	/// One shared model: Core Data warns when two models both claim the LogEntry class.
+	static let model: NSManagedObjectModel = {
 		let model = NSManagedObjectModel()
 		let entity = NSEntityDescription()
 		entity.name = "LogEntry"
@@ -44,8 +45,11 @@ final class CoreDataStack {
 			attr("listenBrainzPending", .booleanAttributeType, defaultValue: false),
 		]
 		model.entities = [entity]
+		return model
+	}()
 
-		container = NSPersistentContainer(name: "scrobble.up", managedObjectModel: model)
+	private init() {
+		container = NSPersistentContainer(name: "scrobble.up", managedObjectModel: Self.model)
 
 		let appSup = FileManager.default.urls(
 			for: .applicationSupportDirectory, in: .userDomainMask
@@ -65,26 +69,24 @@ final class CoreDataStack {
 
 		container.loadPersistentStores { [weak self] _, error in
 			if let error = error {
-				// If migration fails, delete the store and try again
-				print("Core Data failed to load, attempting to recreate: \(error)")
-				self?.deleteAndRecreateStore(at: url)
+				// Keep the old store beside the new one so its history can still be recovered.
+				print("Core Data failed to load, starting a new store: \(error)")
+				self?.moveAsideAndRecreateStore(at: url)
 			} else {
-				self?.pruneLogs()
+				guard let self else { return }
+				Self.pruneLogs(in: self.container.viewContext)
 			}
 		}
 		container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
 	}
 
-	private func deleteAndRecreateStore(at url: URL) {
-		// Delete existing store files
-		let fileManager = FileManager.default
-		let storePath = url.path
-		let walPath = storePath + "-wal"
-		let shmPath = storePath + "-shm"
-
-		try? fileManager.removeItem(atPath: storePath)
-		try? fileManager.removeItem(atPath: walPath)
-		try? fileManager.removeItem(atPath: shmPath)
+	private func moveAsideAndRecreateStore(at url: URL) {
+		let stamp = Int(Date().timeIntervalSince1970)
+		for suffix in ["", "-wal", "-shm"] {
+			try? FileManager.default.moveItem(
+				atPath: url.path + suffix,
+				toPath: url.deletingPathExtension().path + "-broken-\(stamp).sqlite" + suffix)
+		}
 
 		// Reload persistent stores
 		container.loadPersistentStores { _, error in
@@ -95,11 +97,15 @@ final class CoreDataStack {
 		}
 	}
 
-	func pruneLogs(keepCount: Int = 100) {
-		let context = container.viewContext
+	/// Keeps the newest `keepCount` plays. Unsent scrobbles the retry can still send are kept
+	/// too, however old the rest of the log is.
+	static func pruneLogs(in context: NSManagedObjectContext, keepCount: Int = 100) {
 		let request = NSFetchRequest<LogEntry>(entityName: "LogEntry")
 		request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
 		request.fetchOffset = keepCount
+		request.predicate = NSPredicate(
+			format: "NOT ((lastFmPending == YES OR listenBrainzPending == YES) AND date > %@)",
+			LogEntry.retryCutoff() as NSDate)
 
 		do {
 			let older = try context.fetch(request)

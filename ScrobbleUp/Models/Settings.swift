@@ -38,14 +38,6 @@ enum OpenLinksWith: String, CaseIterable, Codable {
 	case alwaysInSpotify = "alwaysInSpotify"
 }
 
-// MARK: - CopiedLink
-
-enum CopiedLink: String, CaseIterable, Codable {
-	case artistTitle = "artistTitle"
-	case appleMusic = "appleMusic"
-	case spotify = "spotify"
-}
-
 // MARK: - WidgetWindowBehavior
 
 enum WidgetWindowBehavior: String, CaseIterable, Codable {

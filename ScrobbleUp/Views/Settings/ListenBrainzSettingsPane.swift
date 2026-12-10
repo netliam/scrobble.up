@@ -144,11 +144,7 @@ struct ListenBrainzConnectedView: View {
 
 						HStack(spacing: 12) {
 							Button("Profile...") {
-								if let user = listenBrainz.username,
-									let url = URL(string: "https://listenbrainz.org/user/\(user)")
-								{
-									NSWorkspace.shared.open(url)
-								}
+								if let url = listenBrainz.profileURL { NSWorkspace.shared.open(url) }
 							}
 
 							Button("Disconnect") {

@@ -14,6 +14,7 @@ struct ScrobblerSettingsPane: View {
 	@AppStorage(\.syncLikes) private var syncLikes
 	@AppStorage(\.artworkSource) private var artworkSource
 	@AppStorage(\.similarSource) private var similarSource
+	@AppStorage(\.showSimilar) private var showSimilar
 	@AppStorage(\.scrobbleTrackAt) private var scrobbleTrackAt
 
 	var body: some View {
@@ -59,15 +60,18 @@ struct ScrobblerSettingsPane: View {
 						.font(.caption)
 						.foregroundColor(.secondary)
 				}
-				VStack(alignment: .leading, spacing: 4) {
-					Picker("Similar artists & tracks from", selection: $similarSource) {
-						Text("Last.fm").tag(SimilarSource.lastFm)
-						Text("ListenBrainz").tag(SimilarSource.listenBrainz)
-					}
-					if similarSource == .lastFm && LastFmManager.shared.apiKey == nil {
-						Text("Last.fm needs your own API key, so ListenBrainz is used until you add one.")
-							.font(.caption)
-							.foregroundColor(.secondary)
+				Toggle("Show similar artists & tracks", isOn: $showSimilar)
+				if showSimilar {
+					VStack(alignment: .leading, spacing: 4) {
+						Picker("Similar artists & tracks from", selection: $similarSource) {
+							Text("Last.fm").tag(SimilarSource.lastFm)
+							Text("ListenBrainz").tag(SimilarSource.listenBrainz)
+						}
+						if similarSource == .lastFm && LastFmManager.shared.apiKey == nil {
+							Text("Last.fm needs your own API key, so ListenBrainz is used until you add one.")
+								.font(.caption)
+								.foregroundColor(.secondary)
+						}
 					}
 				}
 				VStack(alignment: .leading, spacing: 4) {
@@ -82,21 +86,17 @@ struct ScrobblerSettingsPane: View {
 			Section("Scrobbling") {
 				VStack(alignment: .leading, spacing: 4) {
 					HStack {
-						Text("1%")
+						Text("5%")
 							.font(.caption)
 							.foregroundColor(.secondary)
-                        Slider(
-                            value: Binding(
-                                get: { Double(scrobbleTrackAt) },
-                                set: { newValue in
-                                    let snapPoints = [1.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 60.0, 65.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0]
-                                    let closest = snapPoints.min { abs($0 - newValue) < abs($1 - newValue) } ?? newValue
-                                    scrobbleTrackAt = Int(closest)
-                                }
-                            ),
-                            in: 1...100,
-                            step: 5
-                        )
+						Slider(
+							value: Binding(
+								get: { Double(scrobbleTrackAt) },
+								set: { scrobbleTrackAt = Int($0) }
+							),
+							in: 5...100,
+							step: 5
+						)
 						Text("100%")
 							.font(.caption)
 							.foregroundColor(.secondary)

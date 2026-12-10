@@ -63,7 +63,7 @@ struct AboutView: View {
 				.buttonStyle(.plain)
 
 				Link(
-					destination: URL(string: "https://github.com/yourusername/scrobble.up/issues")!
+					destination: URL(string: "https://github.com/netliam/scrobble.up/issues")!
 				) {
 					HStack(spacing: 8) {
 						Image(systemName: "exclamationmark.bubble")

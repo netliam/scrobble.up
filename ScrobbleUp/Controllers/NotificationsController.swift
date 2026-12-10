@@ -116,19 +116,9 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 
 	}
 
-	func infoCopied(type: CopiedLink) {
+	func infoCopied() {
 		guard UserDefaults.standard.get(\.infoCopied) else { return }
-		var text: String
-
-		switch type {
-		case .artistTitle:
-			text = "Copied Artist & Title"
-		case .appleMusic:
-			text = "Copied Apple Music Link"
-		case .spotify:
-			text = "Copied Spotify Link"
-		}
-		showHUD(symbol: "document.on.document.fill", text: text)
+		showHUD(symbol: "document.on.document.fill", text: "Copied Artist & Title")
 	}
 
 	// MARK: - HUD Window
@@ -204,8 +194,9 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 				context.duration = 0.3
 				window.animator().alphaValue = 0
 			},
-			completionHandler: { [weak self] in
-				self?.hudWindow?.orderOut(nil)
+			completionHandler: {
+				// A newer message may have faded the window back in meanwhile.
+				if window.alphaValue == 0 { window.orderOut(nil) }
 			})
 	}
 

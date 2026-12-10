@@ -44,6 +44,21 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	private var periodMenuItems: [NSMenuItem] = []
 	private var isMenuBuilt = false
+	/// Which optional sections the menu was built with; a change means it needs rebuilding.
+	private var builtLayout: MenuLayout?
+
+	private struct MenuLayout: Equatable {
+		let playerSelection: Bool
+		let lastFm: Bool
+		let listenBrainz: Bool
+	}
+
+	private var currentLayout: MenuLayout {
+		MenuLayout(
+			playerSelection: shouldShowPlayerSelection(),
+			lastFm: lastFm.username != nil,
+			listenBrainz: listenBrainz.username != nil)
+	}
 
 	private var contextObserver: NSObjectProtocol?
 	private var favoriteStateObserver: NSObjectProtocol?
@@ -198,6 +213,14 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		guard submenu.items.count > 1 else { return }
 		let loveMenuItem = submenu.items[1]
 
+		// Row 0 may still be the previous song until the playing one is logged; its toggle
+		// reads this state, so only update it when it's the same track.
+		guard let payload = loveMenuItem.representedObject as? [String: Any],
+			let artist = payload["artist"] as? String, let title = payload["title"] as? String,
+			artist.caseInsensitiveCompare(userInfo["artist"] as? String ?? "") == .orderedSame,
+			title.caseInsensitiveCompare(userInfo["title"] as? String ?? "") == .orderedSame
+		else { return }
+
 		// Update the menu item
 		loveMenuItem.title = isFavorited ? "Unfavorite Track" : "Favorite Track"
 		loveMenuItem.image = NSImage(
@@ -234,6 +257,19 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private func buildMenu() {
 		menu.removeAllItems()
 		menu.autoenablesItems = false
+		builtLayout = currentLayout
+		// Sections left out this time must not be refreshed through their old views.
+		lastFmTopAlbumsGridView = nil
+		lastFmTopAlbumsHeaderView = nil
+		lastFmProfileMenuItem = nil
+		lastFmScrobblesRowView = nil
+		lastFmArtistsRowView = nil
+		lastFmLovedTracksRowView = nil
+		listenBrainzTopAlbumsGridView = nil
+		listenBrainzTopAlbumsHeaderView = nil
+		listenBrainzProfileMenuItem = nil
+		listenBrainzScrobblesRowView = nil
+		listenBrainzLovedTracksRowView = nil
 
 		// Recently Played section
 		let recentlyPlayedHeader = menuBuilder.createSectionHeader(title: "Recently Played")
@@ -360,12 +396,8 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	}
 
 	private func refreshMenu() {
-		// Check if player section visibility changed
-		let hasPlayerSection = menu.items.contains { $0.title == "Active Player" }
-		if shouldShowPlayerSelection() != hasPlayerSection {
-			isMenuBuilt = false
-			buildMenu()
-		}
+		// Player switcher shown or hidden, or a service signed in or out since the last build.
+		if currentLayout != builtLayout { buildMenu() }
 
 		refreshRecentTracks()
 
@@ -465,8 +497,7 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	private func updatePlayerSelectionCheckmarks() {
 		let playerOverride = UserDefaults.standard.get(\.playerOverride)
-		let checkmark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
-			.configureForMenu(size: 20)
+		let checkmark = menuBuilder.icons.checkmark
 
 		for item in menu.items
 		where item.action == #selector(MenuActions.handlePlayerOverrideSelection(_:)) {

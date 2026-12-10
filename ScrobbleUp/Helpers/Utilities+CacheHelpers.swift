@@ -38,7 +38,9 @@ enum URLHelpers {
 
 	static func encodeSearchQuery(_ terms: String...) -> String {
 		let combined = terms.joined(separator: " ")
-		return combined.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+		// .urlQueryAllowed keeps "&", "+" and "=", which would split "Simon & Garfunkel" into two parameters.
+		let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))
+		return combined.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
 	}
 
 	static func makeITunesSearchURL(query: String, entity: String, limit: Int = 1) -> URL? {
@@ -64,18 +66,6 @@ enum JSONHelpers {
 			print("JSON fetch error from \(url): \(error)")
 			return nil
 		}
-	}
-
-	static func extractValue<T>(_ json: [String: Any]?, keys: String...) -> T? {
-		guard let json = json else { return nil }
-		var current: Any? = json
-
-		for key in keys {
-			guard let dict = current as? [String: Any] else { return nil }
-			current = dict[key]
-		}
-
-		return current as? T
 	}
 }
 

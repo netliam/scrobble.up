@@ -12,12 +12,6 @@ final class MenuBuilder {
 	// MARK: - Icons
 
 	struct Icons {
-		let scroll = NSImage(systemSymbolName: "scroll.fill", accessibilityDescription: nil)?
-			.configureForMenu(size: 20)
-		let gear = NSImage(systemSymbolName: "gear", accessibilityDescription: nil)?
-			.configureForMenu(size: 20)
-		let quit = NSImage(systemSymbolName: "xmark.rectangle", accessibilityDescription: nil)?
-			.configureForMenu(size: 20)
 		let checkmark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
 			.configureForMenu(size: 20)
 		let automatic = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)?
@@ -64,8 +58,7 @@ final class MenuBuilder {
 		let header = createSectionHeader(title: "Active Player")
 		items.append(header)
 
-		let playerOverride = UserDefaults.standard.get(\.playerOverride)
-
+		// MenuController.updatePlayerSelectionCheckmarks marks the selected one on each open.
 		let automaticItem = NSMenuItem(
 			title: "Automatic",
 			action: action,
@@ -73,7 +66,7 @@ final class MenuBuilder {
 		)
 		automaticItem.target = target
 		automaticItem.tag = 0
-		automaticItem.image = playerOverride == .none ? icons.checkmark : icons.automatic
+		automaticItem.image = icons.automatic
 		items.append(automaticItem)
 
 		let appleMusicItem = NSMenuItem(
@@ -83,7 +76,7 @@ final class MenuBuilder {
 		)
 		appleMusicItem.target = target
 		appleMusicItem.tag = 1
-		appleMusicItem.image = playerOverride == .appleMusic ? icons.checkmark : icons.appleMusic
+		appleMusicItem.image = icons.appleMusic
 		items.append(appleMusicItem)
 
 		let spotifyItem = NSMenuItem(
@@ -93,7 +86,7 @@ final class MenuBuilder {
 		)
 		spotifyItem.target = target
 		spotifyItem.tag = 2
-		spotifyItem.image = playerOverride == .spotify ? icons.checkmark : icons.spotify
+		spotifyItem.image = icons.spotify
 		items.append(spotifyItem)
 
 		return items

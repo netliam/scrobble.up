@@ -42,6 +42,7 @@ enum Keys {
 		"openLinksWith", defaultValue: OpenLinksWith.alwaysInAppleMusic)
 	static let artworkSource = UserDefaultsKey("artworkSource", defaultValue: ArtworkSource.lastFm)
 	static let similarSource = UserDefaultsKey("similarSource", defaultValue: SimilarSource.lastFm)
+	static let showSimilar = UserDefaultsKey("showSimilar", defaultValue: true)
 
 	static let syncLikes = UserDefaultsKey("syncLikes", defaultValue: true)
 	static let scrobbleTrackAt = UserDefaultsKey("scrobbleTrackAt", defaultValue: 50)

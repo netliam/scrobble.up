@@ -19,9 +19,22 @@ final class ExpiringDiskCache<Value: Codable> {
 	init(name: String, lifetime: TimeInterval, directory: URL = .cachesDirectory) {
 		url = directory.appending(path: "\(name).json")
 		self.lifetime = lifetime
+		Self.removeOldVersions(of: name, in: directory)
 		let saved = (try? Data(contentsOf: url))
 			.flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
 		entries = saved.filter { Date().timeIntervalSince($0.value.stored) < lifetime }
+	}
+
+	/// "Name-v3" deletes "Name.json", "Name-v1.json" and "Name-v2.json" left by earlier builds.
+	static func removeOldVersions(of name: String, in directory: URL) {
+		let base = name.components(separatedBy: "-v").first ?? name
+		let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+		for file in files
+		where file != "\(name).json"
+			&& (file == "\(base).json" || (file.hasPrefix("\(base)-v") && file.hasSuffix(".json")))
+		{
+			try? FileManager.default.removeItem(at: directory.appending(path: file))
+		}
 	}
 
 	subscript(key: String) -> Value? {

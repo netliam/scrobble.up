@@ -12,7 +12,6 @@ final class DockIconManager {
 	static let shared = DockIconManager()
 
 	private let defaultIcon: NSImage?
-	private var currentArtwork: NSImage?
 
 	private init() {
 		defaultIcon = NSApp.applicationIconImage
@@ -26,18 +25,14 @@ final class DockIconManager {
 
 		DispatchQueue.main.async {
 			if let artwork = artwork {
-				let styledArtwork = self.styleArtwork(artwork)
-				NSApp.applicationIconImage = styledArtwork
-				self.currentArtwork = styledArtwork
+				NSApp.applicationIconImage = self.styleArtwork(artwork)
 			} else {
 				NSApp.applicationIconImage = self.defaultIcon
-				self.currentArtwork = nil
 			}
 		}
 	}
 	func resetToDefaultIcon() {
 		NSApp.applicationIconImage = defaultIcon
-		currentArtwork = nil
 	}
 
 	private func styleArtwork(_ image: NSImage) -> NSImage {
