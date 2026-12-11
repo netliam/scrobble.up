@@ -101,19 +101,17 @@ final class AppleMusicManager: ObservableObject {
 	private func prefetchSong(title: String, artist: String, album: String?) async {
 		let key = "\(artist.lowercased())|\(title.lowercased())"
 
-		guard key != cachedTrackKey else { return }
-
-		guard let song = await findSong(title: title, artist: artist, album: album) else {
+		// Only liking uses the catalog song, so don't search for everyone on every event.
+		guard UserDefaults.standard.get(\.syncLikes), isAuthorized, key != cachedTrackKey else {
 			return
 		}
 
-		cachedSong = song
+		// Claim the key first, so a song that isn't in the catalog is searched once per track,
+		// not on every play, pause and seek. Liking it still searches again.
 		cachedTrackKey = key
-	}
-
-	func clearCache() {
 		cachedSong = nil
-		cachedTrackKey = nil
+		let song = await findSong(title: title, artist: artist, album: album)
+		if cachedTrackKey == key { cachedSong = song }
 	}
 
 	// MARK: - Favorites

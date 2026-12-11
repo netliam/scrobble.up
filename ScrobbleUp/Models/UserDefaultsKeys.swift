@@ -43,6 +43,10 @@ enum Keys {
 	static let artworkSource = UserDefaultsKey("artworkSource", defaultValue: ArtworkSource.lastFm)
 	static let similarSource = UserDefaultsKey("similarSource", defaultValue: SimilarSource.lastFm)
 	static let showSimilar = UserDefaultsKey("showSimilar", defaultValue: true)
+	static let menuBarStyle = UserDefaultsKey("menuBarStyle", defaultValue: MenuBarStyle.listenHistory)
+	static let showPlayerStats = UserDefaultsKey("showPlayerStats", defaultValue: false)
+	static let playerStatsService = UserDefaultsKey(
+		"playerStatsService", defaultValue: ScrobblerService.lastFm)
 
 	static let syncLikes = UserDefaultsKey("syncLikes", defaultValue: true)
 	static let scrobbleTrackAt = UserDefaultsKey("scrobbleTrackAt", defaultValue: 50)

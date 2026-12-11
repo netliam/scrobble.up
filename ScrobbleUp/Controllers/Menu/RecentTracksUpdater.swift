@@ -29,8 +29,6 @@ final class RecentTracksUpdater {
 	/// Lookups still queued or running, so rows by the same artist share one request.
 	private var similarArtistsInFlight: [String: Task<[String]?, Never>] = [:]
 	private var similarTracksInFlight: [String: Task<[SimilarTrack]?, Never>] = [:]
-	/// NSMenu holds its delegate weakly, so keep each submenu's loader alive here.
-	private var submenuLoaders: [ObjectIdentifier: SubmenuLoader] = [:]
 	private var lastDisplayedTracks: [String] = []
 	private var displayedItems: [NSMenuItem] = []
 	private var artworkObserver: NSObjectProtocol?
@@ -79,7 +77,11 @@ final class RecentTracksUpdater {
         }
     }
 
-	func updateRecentTrackItems(_ items: [NSMenuItem], with entries: [LogEntry]) {
+	/// Fills `items` with `entries`. `inPlayer` rows also show when they played and an unsent
+	/// mark, and open their track menu on right-click instead of as a submenu.
+	func updateRecentTrackItems(
+		_ items: [NSMenuItem], with entries: [LogEntry], inPlayer: Bool = false
+	) {
 		DispatchQueue.main.async {
 			let visibleEntries = Array(entries.prefix(items.count))
 			let newTrackKeys = visibleEntries.map { CacheHelpers.makeCacheKey(for: $0) }
@@ -105,6 +107,11 @@ final class RecentTracksUpdater {
 				if isNewTrack && self.showSimilar { self.prefetchSimilarContent(for: entry) }
 
 				self.buildSubmenu(for: entry, item: item)
+				if inPlayer, let view = item.view as? RecentlyPlayedMenuItemView {
+					view.detail = Self.timeAgo(entry.date)
+					view.marksUnscrobbled = true
+					view.menu = item.submenu
+				}
 			}
 
 			self.lastDisplayedTracks = newTrackKeys
@@ -114,6 +121,17 @@ final class RecentTracksUpdater {
 			items.dropFirst(entries.count).prefix(5 - entries.count).forEach {
 				self.configureEmptyTrackItem($0)
 			}
+		}
+	}
+
+	/// "now", "13m", "5h", "3d".
+	static func timeAgo(_ date: Date, now: Date = Date()) -> String {
+		let minutes = Int(now.timeIntervalSince(date) / 60)
+		switch minutes {
+		case ..<1: return "now"
+		case ..<60: return "\(minutes)m"
+		case ..<(24 * 60): return "\(minutes / 60)h"
+		default: return "\(minutes / (24 * 60))d"
 		}
 	}
 
@@ -133,6 +151,7 @@ final class RecentTracksUpdater {
         item.action = nil
         item.representedObject = CacheHelpers.makeCacheKey(for: entry)
         item.isHidden = false
+        item.view?.isHidden = false
         item.isEnabled = true
 
         entry.cleanIfCorrupted()
@@ -174,6 +193,7 @@ final class RecentTracksUpdater {
 		}
 		item.representedObject = nil
 		item.isHidden = true
+		item.view?.isHidden = true  // the player shows the views outside a menu
 		item.isEnabled = false
 	}
 
@@ -216,87 +236,102 @@ final class RecentTracksUpdater {
 		return currentKey == entryKey
 	}
 
-	// MARK: - Track Details & Submenu
+	// MARK: - Track Menu
 
-	/// Builds the row's submenu without any network requests; the favorite state and
-	/// similar content (usually already cached by the prefetch) fill in when it first opens.
+	/// The row's menu: its submenu in the listen-history menu, its right-click menu in the
+	/// player. Built without network requests; the favorite state and similar content
+	/// (usually already cached by the prefetch) fill in when it first opens.
 	private func buildSubmenu(for entry: LogEntry, item: NSMenuItem) {
-		if let old = item.submenu { submenuLoaders[ObjectIdentifier(old)] = nil }
-
-		let subMenu = NSMenu()
-		subMenu.minimumWidth = 260
-
-		addCopyMenuItem(to: subMenu, entry: entry)
-		let loveItem = addLoveMenuItem(to: subMenu)
-
-		guard showSimilar else {
-			let loader = SubmenuLoader { [weak self] in
-				self?.loadFavoriteState(into: loveItem, entry: entry)
-			}
-			submenuLoaders[ObjectIdentifier(subMenu)] = loader
-			subMenu.delegate = loader
-			item.submenu = subMenu
-			return
-		}
-
-		subMenu.addItem(NSMenuItem.separator())
-
-		let (artistsHeader, artistsLoading) = addSectionHeaders(
-			to: subMenu, title: "Similar Artists")
-		subMenu.addItem(NSMenuItem.separator())
-		let (tracksHeader, tracksLoading) = addSectionHeaders(to: subMenu, title: "Similar Tracks")
-
-		let loader = SubmenuLoader { [weak self] in
-			guard let self else { return }
-			self.loadFavoriteState(into: loveItem, entry: entry)
-			self.loadSimilarContent(
-				for: entry,
-				subMenu: subMenu,
-				artistsHeader: artistsHeader,
-				artistsLoading: artistsLoading,
-				tracksHeader: tracksHeader,
-				tracksLoading: tracksLoading
-			)
-		}
-		submenuLoaders[ObjectIdentifier(subMenu)] = loader
-		subMenu.delegate = loader
-
+		item.submenu = trackMenu(artist: entry.artist, title: entry.title, album: entry.album)
 		item.isEnabled = true
-		item.submenu = subMenu
 	}
 
-	private func addCopyMenuItem(to menu: NSMenu, entry: LogEntry) {
-		let copyItem = NSMenuItem(
-			title: "Copy Artist & Title",
-			action: #selector(MenuActions.copyArtistAndTitle(_:)),
-			keyEquivalent: ""
-		)
-		copyItem.target = menuActions
-		copyItem.representedObject = ["artist": entry.artist, "title": entry.title]
-		menu.addItem(copyItem)
-	}
+	func trackMenu(artist: String, title: String, album: String?) -> NSMenu {
+		let menu = NSMenu()
+		menu.minimumWidth = 220
+		menu.autoenablesItems = false
+		let payload = ["artist": artist, "title": title, "album": album ?? ""]
 
-	private func addLoveMenuItem(to menu: NSMenu) -> NSMenuItem {
+		func add(_ title: String, _ action: Selector) {
+			let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+			item.target = menuActions
+			item.representedObject = payload
+			menu.addItem(item)
+		}
+
+		add("Copy Track Info", #selector(MenuActions.copyArtistAndTitle(_:)))
+		add("Copy Link", #selector(MenuActions.copyTrackLink(_:)))
+		if let album, !album.isEmpty {
+			add("Copy Album Link", #selector(MenuActions.copyAlbumLink(_:)))
+		}
 		let loveItem = NSMenuItem(title: "Loading…", action: nil, keyEquivalent: "")
 		loveItem.isEnabled = false
 		menu.addItem(loveItem)
-		return loveItem
+
+		menu.addItem(.separator())
+		add("Open Artist", #selector(MenuActions.openArtistPage(_:)))
+		add("Open Track", #selector(MenuActions.openTrackPage(_:)))
+
+		if showSimilar {
+			menu.addItem(.separator())
+			menu.addItem(
+				similarItem("Similar Artists") { [weak self] in
+					guard let self else { return [] }
+					let names = await self.similarArtistNames(for: artist) ?? []
+					return names.isEmpty
+						? [Self.emptyItem("No similar artists")]
+						: names.map(self.artistMenuItem)
+				})
+			menu.addItem(
+				similarItem("Similar Tracks") { [weak self] in
+					guard let self else { return [] }
+					let tracks = await self.similarTracks(artist: artist, track: title) ?? []
+					return tracks.isEmpty
+						? [Self.emptyItem("No similar tracks")] : tracks.map(self.trackMenuItem)
+				})
+		}
+
+		SubmenuLoader.attach(to: menu) { [weak self] in
+			self?.loadFavoriteState(into: loveItem, artist: artist, title: title)
+		}
+		return menu
 	}
 
-	private func loadFavoriteState(into loveItem: NSMenuItem, entry: LogEntry) {
+	/// A "Loading…" submenu that fills in from `load` the first time it opens.
+	private func similarItem(
+		_ title: String, load: @escaping @MainActor () async -> [NSMenuItem]
+	) -> NSMenuItem {
+		let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+		let submenu = NSMenu()
+		submenu.addItem(Self.emptyItem("Loading…"))
+		SubmenuLoader.attach(to: submenu) {
+			Task { @MainActor in
+				let items = await load()
+				submenu.removeAllItems()
+				items.forEach(submenu.addItem)
+			}
+		}
+		item.submenu = submenu
+		return item
+	}
+
+	private static func emptyItem(_ title: String) -> NSMenuItem {
+		let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+		item.isEnabled = false
+		return item
+	}
+
+	private func loadFavoriteState(into loveItem: NSMenuItem, artist: String, title: String) {
 		Task { [weak self] in
 			guard let self else { return }
-			let isFavorited = await playerManager.fetchFavoriteState(
-				title: entry.title,
-				artist: entry.artist
-			)
-			self.updateLoveMenuItem(loveItem, isFavorited: isFavorited, entry: entry)
+			let state = await playerManager.fetchFavoriteState(title: title, artist: artist)
+			self.updateLoveMenuItem(loveItem, isFavorited: state, artist: artist, title: title)
 		}
 	}
 
 	@MainActor
 	private func updateLoveMenuItem(
-		_ item: NSMenuItem, isFavorited: TrackFavoriteState, entry: LogEntry
+		_ item: NSMenuItem, isFavorited: TrackFavoriteState, artist: String, title: String
 	) {
 		let isFavorite = isFavorited.isFavoritedOnAnyService
 		item.title = isFavorite ? "Unfavorite Track" : "Favorite Track"
@@ -304,7 +339,7 @@ final class RecentTracksUpdater {
 		item.target = menuActions
 		// MenuActions.toggleTrackLove flips this row's own state, not the playing track's.
 		item.representedObject = [
-			"artist": entry.artist, "title": entry.title, "isFavorited": isFavorite,
+			"artist": artist, "title": title, "isFavorited": isFavorite,
 		] as [String: Any]
 		item.image = NSImage(
 			systemSymbolName: isFavorite ? "heart.fill" : "heart",
@@ -313,55 +348,6 @@ final class RecentTracksUpdater {
 		item.isEnabled = true
 	}
 
-	private func addSectionHeaders(to menu: NSMenu, title: String) -> (
-		header: NSMenuItem, loading: NSMenuItem
-	) {
-		let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-		header.isEnabled = false
-		menu.addItem(header)
-
-		let loading = NSMenuItem(title: "Loading…", action: nil, keyEquivalent: "")
-		loading.isEnabled = false
-		menu.addItem(loading)
-
-		return (header, loading)
-	}
-
-	private func loadSimilarContent(
-		for entry: LogEntry,
-		subMenu: NSMenu,
-		artistsHeader: NSMenuItem,
-		artistsLoading: NSMenuItem,
-		tracksHeader: NSMenuItem,
-		tracksLoading: NSMenuItem
-	) {
-		Task { [weak self] in
-			guard let self = self else { return }
-
-			async let artistsTask = self.similarArtistNames(for: entry.artist)
-			async let tracksTask = self.similarTracks(artist: entry.artist, track: entry.title)
-
-			let (similarArtists, similarTracks) = await (artistsTask, tracksTask)
-            
-			await MainActor.run {
-				subMenu.removeItem(artistsLoading)
-				subMenu.removeItem(tracksLoading)
-
-				self.insertSimilarArtists(
-					similarArtists ?? [],
-					into: subMenu,
-					after: artistsHeader,
-					before: tracksHeader
-				)
-
-				self.insertSimilarTracks(
-					similarTracks ?? [],
-					into: subMenu,
-					after: tracksHeader
-				)
-			}
-		}
-	}
 
 	/// The Settings switch for the Similar Artists and Similar Tracks sections.
 	private var showSimilar: Bool { UserDefaults.standard.get(\.showSimilar) }
@@ -441,116 +427,44 @@ final class RecentTracksUpdater {
 		}
 	}
 
-	private func insertSimilarArtists(
-		_ artists: [String],
-		into subMenu: NSMenu,
-		after header: NSMenuItem,
-		before tracksHeader: NSMenuItem
-	) {
-		guard let headerIndex = subMenu.items.firstIndex(of: header) else { return }
-
-		// Clear previous items between header and tracksHeader
-		clearMenuItems(in: subMenu, startingAt: headerIndex + 1, until: tracksHeader)
-
-		let insertIndex = headerIndex + 1
-
-		if artists.isEmpty {
-			insertEmptyMessage("No similar artists", into: subMenu, at: insertIndex)
-		} else {
-			insertArtistMenuItems(artists, into: subMenu, startingAt: insertIndex)
-		}
+	private func artistMenuItem(_ artist: String) -> NSMenuItem {
+		let item = NSMenuItem(
+			title: artist, action: #selector(MenuActions.openArtistPage(_:)), keyEquivalent: "")
+		item.target = menuActions
+		item.representedObject = ["artist": artist]
+		item.truncateTitle(maxWidth: 200)
+		return item
 	}
 
-	private func insertSimilarTracks(
-		_ tracks: [SimilarTrack],
-		into subMenu: NSMenu,
-		after header: NSMenuItem
-	) {
-		guard let headerIndex = subMenu.items.firstIndex(of: header) else { return }
-
-		// Clear previous items after header
-		clearMenuItems(in: subMenu, startingAt: headerIndex + 1)
-
-		let insertIndex = headerIndex + 1
-
-		if tracks.isEmpty {
-			insertEmptyMessage("No similar tracks", into: subMenu, at: insertIndex)
-		} else {
-			insertTrackMenuItems(tracks, into: subMenu, startingAt: insertIndex)
-		}
-	}
-
-	/// Removes items from `startIndex` up to the next separator, or `stopItem` if it comes first.
-	private func clearMenuItems(
-		in menu: NSMenu, startingAt startIndex: Int, until stopItem: NSMenuItem? = nil
-	) {
-		while startIndex < menu.items.count,
-			menu.items[startIndex] !== stopItem,
-			!menu.items[startIndex].isSeparatorItem
-		{
-			menu.removeItem(at: startIndex)
-		}
-	}
-
-	private func insertEmptyMessage(_ message: String, into menu: NSMenu, at index: Int) {
-		let item = NSMenuItem(title: message, action: nil, keyEquivalent: "")
-		item.isEnabled = false
-		menu.insertItem(item, at: index)
-	}
-
-	private func insertArtistMenuItems(
-		_ artists: [String], into menu: NSMenu, startingAt startIndex: Int
-	) {
-		var insertIndex = startIndex
-		for artist in artists {
-			let menuItem = NSMenuItem(
-				title: artist,
-				action: #selector(MenuActions.openArtistPage(_:)),
-				keyEquivalent: ""
-			)
-			menuItem.target = menuActions
-			menuItem.representedObject = ["artist": artist]
-			menuItem.isEnabled = true
-			menuItem.truncateTitle(maxWidth: 200)
-			menu.insertItem(menuItem, at: insertIndex)
-			insertIndex += 1
-		}
-	}
-
-	private func insertTrackMenuItems(
-		_ tracks: [SimilarTrack], into menu: NSMenu, startingAt startIndex: Int
-	) {
-		var insertIndex = startIndex
-		for track in tracks {
-			let menuItem = NSMenuItem(
-				title: track.title,
-				action: #selector(MenuActions.openTrackPage(_:)),
-				keyEquivalent: ""
-			)
-			menuItem.target = menuActions
-			menuItem.representedObject = [
-				"artist": track.artist,
-				"title": track.title,
-			]
-			menuItem.isEnabled = true
-
-			let view = RecentlyPlayedMenuItemView(width: 260)
-			view.configure(title: track.title, subtitle: track.artist, image: nil)
-			menuItem.view = view
-
-			menu.insertItem(menuItem, at: insertIndex)
-			insertIndex += 1
-		}
+	private func trackMenuItem(_ track: SimilarTrack) -> NSMenuItem {
+		let item = NSMenuItem(
+			title: track.title, action: #selector(MenuActions.openTrackPage(_:)), keyEquivalent: "")
+		item.target = menuActions
+		item.representedObject = ["artist": track.artist, "title": track.title]
+		let view = RecentlyPlayedMenuItemView(width: 260)
+		view.configure(title: track.title, subtitle: track.artist, image: nil)
+		item.view = view
+		return item
 	}
 }
 
+
 /// Runs `onFirstOpen` the first time its submenu opens, so a row's favorite state is only
-/// looked up when someone hovers it.
+/// looked up when someone opens it.
 final class SubmenuLoader: NSObject, NSMenuDelegate {
 	private var onFirstOpen: (() -> Void)?
 
 	init(onFirstOpen: @escaping () -> Void) {
 		self.onFirstOpen = onFirstOpen
+	}
+
+	nonisolated(unsafe) private static var associationKey: UInt8 = 0
+
+	/// NSMenu holds its delegate weakly, so the menu keeps its loader alive itself.
+	static func attach(to menu: NSMenu, onFirstOpen: @escaping () -> Void) {
+		let loader = SubmenuLoader(onFirstOpen: onFirstOpen)
+		menu.delegate = loader
+		objc_setAssociatedObject(menu, &associationKey, loader, .OBJC_ASSOCIATION_RETAIN)
 	}
 
 	func menuWillOpen(_ menu: NSMenu) {

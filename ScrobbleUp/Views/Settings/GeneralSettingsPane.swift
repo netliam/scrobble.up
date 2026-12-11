@@ -13,8 +13,6 @@ struct GeneralSettingsPane: View {
 
 	@AppStorage(\.showIconInDock) private var showIconInDock
 	@AppStorage(\.showArtworkInDock) private var showArtworkInDock
-	@AppStorage(\.showCurrentTrackInStatusBar) private var showCurrentTrack
-	@AppStorage(\.showAlbumNameInStatusBar) private var showAlbumName
 
 	var body: some View {
 		Form {
@@ -38,17 +36,6 @@ struct GeneralSettingsPane: View {
 						.font(.caption)
 						.foregroundColor(.secondary)
 				}
-			}
-			Section("Status Bar") {
-				Toggle("Show current track in status bar", isOn: $showCurrentTrack)
-					.onChange(of: showCurrentTrack) { oldValue, newValue in
-						if !newValue {
-							showAlbumName = false
-						}
-					}
-
-				Toggle("Show album name", isOn: $showAlbumName)
-					.disabled(!showCurrentTrack)
 			}
 		}
 		.formStyle(.grouped)

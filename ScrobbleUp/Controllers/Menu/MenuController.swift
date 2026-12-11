@@ -27,6 +27,30 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	private var recentTrackItems: [NSMenuItem] = []
 
+	// Player style: a popover instead of the menu. Its rows are menu items that are never put
+	// in a menu, so RecentTracksUpdater fills them the same way.
+	private lazy var playerRecentItems = menuBuilder.createRecentTrackPlaceholders(
+		count: 5, width: PlayerMenuView.width - 24)
+	private let playerControls = PlayerControls()
+	private lazy var playerStats = PlayerStats(updater: userStatsUpdater)
+	private lazy var playerPopover: NSPopover = {
+		let popover = NSPopover()
+		popover.behavior = .transient
+		// The player is drawn on the cover's colors, so its text stays light in Light Mode too.
+		popover.appearance = NSAppearance(named: .darkAqua)
+		let view = PlayerMenuView(
+			context: WidgetContext(trackChangedDuration: 0),
+			controls: playerControls,
+			stats: playerStats,
+			rows: playerRecentItems.compactMap(\.view),
+			showMoreMenu: { [weak self] in self?.showPlayerMoreMenu() })
+		let host = NSHostingController(rootView: view)
+		host.sizingOptions = .preferredContentSize
+		popover.contentViewController = host
+		return popover
+	}()
+	private var menuBarStyle: MenuBarStyle { UserDefaults.standard.get(\.menuBarStyle) }
+
 	// Last.fm views
 	private var lastFmTopAlbumsGridView: TopAlbumsGridView?
 	private var lastFmTopAlbumsHeaderView: MenuItemHeaderView?
@@ -67,6 +91,7 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private var showCurrentTrackObserver: AnyCancellable?
 	private var showAlbumNameObserver: AnyCancellable?
 	private var currentTrackObserver: AnyCancellable?
+	private var menuBarStyleObserver: AnyCancellable?
 
 	let core: CoreDataStack = .shared
 	let appState: AppState = .shared
@@ -86,6 +111,12 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		startObservingStatusBarSettings()
 		startObservingCurrentTrack()
 		startObservingFavoriteStateChanges()
+		menuBarStyleObserver = UserDefaults.standard.observe(\.menuBarStyle) { [weak self] _ in
+			// The menu stays attached after its first open; the player needs clicks to reach it.
+			self?.statusItem?.menu = nil
+			self?.playerPopover.performClose(nil)
+			self?.refreshRecentTracks()
+		}
 	}
 
 	deinit {
@@ -202,34 +233,27 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 	private func updateFirstRecentTrackFavoriteButton(notification: Notification) {
 		guard let userInfo = notification.userInfo,
-			let isFavorited = userInfo["isFavorited"] as? Bool,
-			let firstTrackItem = recentTrackItems.first,
-			let submenu = firstTrackItem.submenu
-		else {
-			return
-		}
-
-		// Find the love/favorite menu item (it should be the second item after "Copy Artist & Title")
-		guard submenu.items.count > 1 else { return }
-		let loveMenuItem = submenu.items[1]
-
-		// Row 0 may still be the previous song until the playing one is logged; its toggle
-		// reads this state, so only update it when it's the same track.
-		guard let payload = loveMenuItem.representedObject as? [String: Any],
-			let artist = payload["artist"] as? String, let title = payload["title"] as? String,
-			artist.caseInsensitiveCompare(userInfo["artist"] as? String ?? "") == .orderedSame,
-			title.caseInsensitiveCompare(userInfo["title"] as? String ?? "") == .orderedSame
+			let isFavorited = userInfo["isFavorited"] as? Bool
 		else { return }
 
-		// Update the menu item
-		loveMenuItem.title = isFavorited ? "Unfavorite Track" : "Favorite Track"
-		loveMenuItem.image = NSImage(
-			systemSymbolName: isFavorited ? "heart.fill" : "heart",
-			accessibilityDescription: nil
-		)?.configureForMenu(size: 16)
+		for row in [recentTrackItems.first, playerRecentItems.first] {
+			guard
+				let loveMenuItem = row?.submenu?.items.first(where: {
+					$0.action == #selector(MenuActions.toggleTrackLove(_:))
+				}),
+				var payload = loveMenuItem.representedObject as? [String: Any],
+				let artist = payload["artist"] as? String, let title = payload["title"] as? String,
+				// Row 0 may still be the previous song until the playing one is logged; its
+				// toggle reads this state, so only update it when it's the same track.
+				artist.caseInsensitiveCompare(userInfo["artist"] as? String ?? "") == .orderedSame,
+				title.caseInsensitiveCompare(userInfo["title"] as? String ?? "") == .orderedSame
+			else { continue }
 
-		// Update the represented object if needed
-		if var payload = loveMenuItem.representedObject as? [String: Any] {
+			loveMenuItem.title = isFavorited ? "Unfavorite Track" : "Favorite Track"
+			loveMenuItem.image = NSImage(
+				systemSymbolName: isFavorited ? "heart.fill" : "heart",
+				accessibilityDescription: nil
+			)?.configureForMenu(size: 16)
 			payload["isFavorited"] = isFavorited
 			loveMenuItem.representedObject = payload
 		}
@@ -242,10 +266,41 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	}
 
 	@objc private func showMenu() {
+		if menuBarStyle == .player { return togglePlayer() }
 		buildMenuIfNeeded()
 		refreshMenu()
 		statusItem?.menu = menu
 		statusItem?.button?.performClick(nil)
+	}
+
+	private func togglePlayer() {
+		guard let button = statusItem?.button else { return }
+		if playerPopover.isShown { return playerPopover.performClose(nil) }
+		refreshRecentTracks()
+		playerControls.refresh()
+		playerStats.refresh()
+		playerPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+		playerPopover.contentViewController?.view.window?.makeKey()
+	}
+
+	/// The "…" button: the playing track's menu, then the app items.
+	private func showPlayerMoreMenu() {
+		let track = appState.currentTrack
+		let menu =
+			track.title == "-"
+			? NSMenu()
+			: recentTracksUpdater.trackMenu(artist: track.artist, title: track.title, album: track.album)
+		if !menu.items.isEmpty { menu.addItem(.separator()) }
+		for (title, action) in [
+			("Settings…", #selector(MenuActions.openSettings)),
+			("About scrobble.up", #selector(MenuActions.openAbout)),
+			("Quit scrobble.up", #selector(MenuActions.quitApp)),
+		] {
+			let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+			item.target = menuActions
+			menu.addItem(item)
+		}
+		menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
 	}
 
 	private func buildMenuIfNeeded() {
@@ -423,10 +478,13 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		let recentEntries = LogEntry.fetchRecent(context: core.container.viewContext, limit: 10)
 		let uniqueEntries = recentTracksUpdater.removeDuplicates(from: recentEntries)
 
-		recentTracksUpdater.updateRecentTrackItems(
-			recentTrackItems,
-			with: Array(uniqueEntries.prefix(5))
-		)
+		if menuBarStyle == .player {
+			recentTracksUpdater.updateRecentTrackItems(
+				playerRecentItems, with: Array(uniqueEntries.prefix(5)), inPlayer: true)
+		} else {
+			recentTracksUpdater.updateRecentTrackItems(
+				recentTrackItems, with: Array(uniqueEntries.prefix(5)))
+		}
 	}
 
 	private func refreshUserStats(for service: ScrobblerService) {

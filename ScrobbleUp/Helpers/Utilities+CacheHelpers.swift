@@ -43,11 +43,13 @@ enum URLHelpers {
 		return combined.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
 	}
 
+	/// Searches the user's own store, so links and availability match their Music app.
 	static func makeITunesSearchURL(query: String, entity: String, limit: Int = 1) -> URL? {
 		let encodedQuery = encodeSearchQuery(query)
+		let country = Locale.current.region?.identifier ?? "US"
 		return URL(
 			string:
-				"https://itunes.apple.com/search?term=\(encodedQuery)&entity=\(entity)&limit=\(limit)"
+				"https://itunes.apple.com/search?term=\(encodedQuery)&entity=\(entity)&limit=\(limit)&country=\(country)"
 		)
 	}
 }

@@ -41,10 +41,8 @@ enum HTTPMethod: String {
 
 /// A helper class for making HTTP requests
 final class HTTPHelper {
-	/// Shared singleton instance
 	static let shared = HTTPHelper()
 
-	/// User agent string for requests
 	let userAgent: String
 
 	/// URL session for making requests

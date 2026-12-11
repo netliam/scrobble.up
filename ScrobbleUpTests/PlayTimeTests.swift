@@ -32,3 +32,14 @@ struct PlayTimeTests {
 		#expect(time.isRepeat(duration: 180, at: t0 + 179))
 	}
 }
+
+struct PlaybackApplyTests {
+	@Test func pausingFreezesThePositionAndSeekingMovesIt() {
+		let start = Date(timeIntervalSince1970: 0)
+		var playback = AppState.Playback(isPlaying: true, duration: 200, elapsed: 10, updatedAt: start)
+		playback.apply(isPlaying: false, at: start.addingTimeInterval(5))
+		#expect(playback.elapsed(at: start.addingTimeInterval(60)) == 15)
+		playback.apply(elapsed: 100, at: start.addingTimeInterval(61))
+		#expect(playback.elapsed(at: start.addingTimeInterval(90)) == 100)
+	}
+}

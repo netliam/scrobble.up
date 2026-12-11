@@ -55,6 +55,31 @@ final class MenuActions: NSObject {
 		notifications.infoCopied()
 	}
 
+	@objc func copyTrackLink(_ sender: NSMenuItem) {
+		guard let payload = sender.representedObject as? [String: String],
+			let artist = payload["artist"], let title = payload["title"]
+		else { return }
+		let album = payload["album"].flatMap { $0.isEmpty ? nil : $0 }
+		Task {
+			copy(await LinkManager.shared.trackURL(artist: artist, track: title, album: album), "Copied Link")
+		}
+	}
+
+	@objc func copyAlbumLink(_ sender: NSMenuItem) {
+		guard let payload = sender.representedObject as? [String: String],
+			let artist = payload["artist"], let album = payload["album"], !album.isEmpty
+		else { return }
+		Task { copy(await LinkManager.shared.albumURL(artist: artist, album: album), "Copied Album Link") }
+	}
+
+	@MainActor
+	private func copy(_ url: URL?, _ message: String) {
+		guard let url else { return NSSound.beep() }
+		NSPasteboard.general.clearContents()
+		NSPasteboard.general.setString(url.absoluteString, forType: .string)
+		notifications.infoCopied(message)
+	}
+
 	@objc func toggleTrackLove(_ sender: NSMenuItem) {
 		guard var payload = sender.representedObject as? [String: Any],
 			let artist = payload["artist"] as? String,
@@ -91,8 +116,9 @@ final class MenuActions: NSObject {
 			let title = payload["title"]
 		else { return }
 
+		let album = payload["album"].flatMap { $0.isEmpty ? nil : $0 }
 		Task {
-			await LinkManager.shared.openTrack(artist: artist, track: title)
+			await LinkManager.shared.openTrack(artist: artist, track: title, album: album)
 		}
 	}
 

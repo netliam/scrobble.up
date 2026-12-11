@@ -122,13 +122,13 @@ final class LastFmManager: ObservableObject {
 		duration: Int?
 	) async throws {
 		guard let sk = sessionKey, let lastFM else { return }
-		guard let duration = duration else { return }
 
+		// Streams often have no length; Last.fm takes now-playing without one.
 		let trackNowPlayingParams = TrackNowPlayingParams(
 			artist: artist,
 			track: track,
 			album: album,
-			duration: UInt(duration)
+			duration: duration.map { UInt(max(0, $0)) }
 		)
 
 		_ = try await lastFM.Track.updateNowPlaying(
@@ -158,7 +158,11 @@ final class LastFmManager: ObservableObject {
 		)
 		try scrobbleParams.addItem(item: scrobbleParamItem)
 
-		_ = try await lastFM.Track.scrobble(params: scrobbleParams, sessionKey: sk)
+		let result = try await lastFM.Track.scrobble(params: scrobbleParams, sessionKey: sk)
+		// Not an error: the retry stops at the first failure, so an ignored play would block it.
+		if result.ignored > 0 {
+			print("Last.fm ignored the scrobble of \(artist) — \(track)")
+		}
 	}
 
 	func fetchTrackInfo(artist: String, track: String) async -> TrackInfo? {
@@ -283,12 +287,6 @@ final class LastFmManager: ObservableObject {
 			print("Error fetching loved tracks count: \(error)")
 			return 0
 		}
-	}
-
-	func fetchRecentTracks(limit: Int = 30) async throws -> [RecentTrack?] {
-		let recentTrackParams = RecentTracksParams(user: username ?? "", limit: UInt(limit))
-
-		return (try? await lastFM?.User.getRecentTracks(params: recentTrackParams)).map { Array($0.items) } ?? []
 	}
 
 	func fetchTopAlbums(period: TopAlbumPeriod, limit: Int = 9) async -> [UserTopAlbum]? {

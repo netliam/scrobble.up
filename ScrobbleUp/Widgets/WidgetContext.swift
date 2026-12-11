@@ -35,7 +35,7 @@ final class WidgetContext: ObservableObject {
 			.store(in: &cancellables)
 
 		appState.$currentTrack
-			.map(\.title)
+			.map { "\($0.artist)\u{1F}\($0.title)" }
 			.removeDuplicates()
 			.dropFirst()
 			.sink { [weak self] _ in self?.trackDidChange() }
@@ -118,8 +118,17 @@ final class WidgetContext: ObservableObject {
 		return NSWorkspace.shared.urlForApplication(withBundleIdentifier: source.rawValue)
 	}
 
+	/// Looked up once per player: widgets read it on every one-second tick.
+	private var cachedPlayerName: (source: MusicSource?, name: String?)?
+
 	fileprivate var playerName: String? {
-		playerBundleURL.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleName") as? String }
+		let source = appState.currentActivePlayer
+		if let cachedPlayerName, cachedPlayerName.source == source { return cachedPlayerName.name }
+		let name = playerBundleURL.flatMap {
+			Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleName") as? String
+		}
+		cachedPlayerName = (source, name)
+		return name
 	}
 
 	fileprivate var canLove: Bool {
@@ -149,6 +158,7 @@ final class WidgetContext: ObservableObject {
 			NotificationsController.shared.infoCopied()
 		case .playPause:
 			MediaRemoteManager.shared.mediaController.togglePlayPause()
+			appState.playback.apply(isPlaying: !appState.playback.isPlaying)
 		case .next:
 			MediaRemoteManager.shared.mediaController.nextTrack()
 		case .previous:

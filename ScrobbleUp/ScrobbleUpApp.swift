@@ -188,6 +188,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NS
 			return
 		}
 
+		// A player that quits sends no "stopped" event, so its track would keep counting
+		// toward a scrobble.
+		if notification.name == NSWorkspace.didTerminateApplicationNotification,
+			let source = app.bundleIdentifier.flatMap(MusicSource.init(rawValue:))
+		{
+			scrobbleManager.handle(
+				MusicInfo(
+					state: .stopped, title: nil, artist: nil, album: nil, duration: nil,
+					source: source))
+		}
+
 		if app.bundleIdentifier == "com.spotify.client" || app.bundleIdentifier == "com.apple.Music"
 		{
 			menuController.refresh()

@@ -116,9 +116,9 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 
 	}
 
-	func infoCopied() {
+	func infoCopied(_ text: String = "Copied Artist & Title") {
 		guard UserDefaults.standard.get(\.infoCopied) else { return }
-		showHUD(symbol: "document.on.document.fill", text: "Copied Artist & Title")
+		showHUD(symbol: "document.on.document.fill", text: text)
 	}
 
 	// MARK: - HUD Window

@@ -11,6 +11,11 @@ class RecentlyPlayedMenuItemView: NSView {
 	private var imageHeightConstraint: NSLayoutConstraint?
 	private var imageLeadingConstraint: NSLayoutConstraint?
 	private var imageCenterYConstraint: NSLayoutConstraint?
+	private var statusToDetailConstraint: NSLayoutConstraint?
+	private var detailWidthConstraint: NSLayoutConstraint?
+	private var detailMinWidth: CGFloat = 0 {
+		didSet { detailWidthConstraint?.constant = detailMinWidth }
+	}
 
 	private var isHovered: Bool = false {
 		didSet {
@@ -67,6 +72,18 @@ class RecentlyPlayedMenuItemView: NSView {
 		return label
 	}()
 
+	/// How long ago the track played; only the player shows it.
+	private let detailLabel: NSTextField = {
+		let label = NSTextField(labelWithString: "")
+		label.translatesAutoresizingMaskIntoConstraints = false
+		label.font = NSFont.systemFont(ofSize: 11)
+		label.textColor = NSColor.tertiaryLabelColor
+		label.alignment = .right
+		label.setContentCompressionResistancePriority(.required, for: .horizontal)
+		label.setContentHuggingPriority(.required, for: .horizontal)
+		return label
+	}()
+
 	private let statusIndicator: NSImageView = {
 		let iv = NSImageView()
 		iv.translatesAutoresizingMaskIntoConstraints = false
@@ -106,6 +123,20 @@ class RecentlyPlayedMenuItemView: NSView {
 		}
 	}
 
+	/// Shown at the trailing edge; nil hides it.
+	public var detail: String? {
+		didSet {
+			detailLabel.stringValue = detail ?? ""
+			statusToDetailConstraint?.constant = detail == nil ? 0 : -10
+			detailMinWidth = detail == nil ? 0 : 26
+		}
+	}
+
+	/// The player marks unsent tracks too; the menu only marks scrobbled ones.
+	public var marksUnscrobbled = false {
+		didSet { updateStatusIndicator() }
+	}
+
 	// MARK: - Initializers
 
 	init(width: CGFloat) {
@@ -132,6 +163,7 @@ class RecentlyPlayedMenuItemView: NSView {
 		addSubview(titleLabel)
 		addSubview(subtitleLabel)
 		addSubview(statusIndicator)
+		addSubview(detailLabel)
 
 		titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 		subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -162,14 +194,22 @@ class RecentlyPlayedMenuItemView: NSView {
 		titleLeadingWithImage?.isActive = false
 		titleLeadingWithoutImage?.isActive = false
 
+		statusToDetailConstraint = statusIndicator.trailingAnchor.constraint(
+			equalTo: detailLabel.leadingAnchor)
+		detailWidthConstraint = detailLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+
 		NSLayoutConstraint.activate([
 			imageLeadingConstraint!,
 			imageCenterYConstraint!,
 			imageWidthConstraint!,
 			imageHeightConstraint!,
 
-			statusIndicator.trailingAnchor.constraint(
+			detailLabel.trailingAnchor.constraint(
 				equalTo: trailingAnchor, constant: -contentInsets.right),
+			detailLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+			// Wide enough for "59m", so the marks beside it line up from row to row.
+			detailWidthConstraint!,
+			statusToDetailConstraint!,
 			statusIndicator.centerYAnchor.constraint(equalTo: centerYAnchor),
 			statusIndicator.widthAnchor.constraint(equalToConstant: 16),
 			statusIndicator.heightAnchor.constraint(equalToConstant: 16),
@@ -224,10 +264,12 @@ class RecentlyPlayedMenuItemView: NSView {
 			titleLabel.textColor = NSColor.selectedMenuItemTextColor
 			subtitleLabel.textColor = NSColor.selectedMenuItemTextColor.withAlphaComponent(0.75)
 			statusIndicator.contentTintColor = .selectedMenuItemTextColor
+			detailLabel.textColor = .selectedMenuItemTextColor
 		} else {
+			detailLabel.textColor = .tertiaryLabelColor
 			titleLabel.textColor = NSColor.labelColor
 			subtitleLabel.textColor = NSColor.secondaryLabelColor
-			statusIndicator.contentTintColor = .labelColor
+			updateStatusIndicator()  // the ⊖ mark is faint, the checkmark isn't
 		}
 	}
 
@@ -236,6 +278,11 @@ class RecentlyPlayedMenuItemView: NSView {
 			statusIndicator.image = NSImage(
 				systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "Scrobbled")
 			statusIndicator.contentTintColor = .labelColor
+			statusIndicator.isHidden = false
+		} else if marksUnscrobbled {
+			statusIndicator.image = NSImage(
+				systemSymbolName: "minus.circle", accessibilityDescription: "Not scrobbled")
+			statusIndicator.contentTintColor = .tertiaryLabelColor
 			statusIndicator.isHidden = false
 		} else {
 			statusIndicator.isHidden = true

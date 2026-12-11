@@ -13,6 +13,7 @@ final class SpotifyManager: ObservableObject {
 
 	private init() {}
 	private var observer: NSObjectProtocol?
+	private var generation = 0
 
 	var isRunning: Bool {
 		!NSRunningApplication.runningApplications(
@@ -30,10 +31,15 @@ final class SpotifyManager: ObservableObject {
 			object: nil,
 			queue: .main
 		) { [weak self] _ in
+			guard let self else { return }
+			// Reads run in parallel and can finish out of order; only the newest one counts.
+			generation += 1
+			let current = generation
 			Task { [weak self] in
 				guard let self, await self.isRunning else { return }
 				if let info = await self.fetchCurrentTrack() {
 					await MainActor.run {
+						guard current == self.generation else { return }
 						handler(info)
 					}
 				}

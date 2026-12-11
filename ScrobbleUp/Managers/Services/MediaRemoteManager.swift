@@ -55,7 +55,12 @@ final class MediaRemoteManager: ObservableObject {
 	/// right after a track change it can still hold the previous track's cover.
 	func fetchCurrentArtwork(title: String, artist: String) async -> NSImage? {
 		await withCheckedContinuation { continuation in
+			// The adapter can call back twice (its exit and output handlers race); resuming a
+			// continuation twice crashes. Both calls arrive on the main queue.
+			var resumed = false
 			mediaController.getTrackInfo { trackInfo in
+				guard !resumed else { return }
+				resumed = true
 				guard let payload = trackInfo?.payload,
 					payload.title?.caseInsensitiveCompare(title) == .orderedSame,
 					payload.artist?.caseInsensitiveCompare(artist) == .orderedSame

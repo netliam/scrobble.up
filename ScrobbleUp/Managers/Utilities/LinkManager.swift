@@ -59,6 +59,31 @@ final class LinkManager {
 		openURL(url, forPreference: preference)
 	}
 
+	/// A link to share: the same page "Open Track" goes to, as a web address.
+	func trackURL(artist: String, track: String, album: String?) async -> URL? {
+		let preference = UserDefaults.standard.get(\.openLinksWith)
+		return Self.webURL(
+			await resolveTrackURL(track: track, artist: artist, album: album, preference: preference))
+	}
+
+	func albumURL(artist: String, album: String) async -> URL? {
+		let preference = UserDefaults.standard.get(\.openLinksWith)
+		return Self.webURL(await resolveAlbumURL(artist: artist, album: album, preference: preference))
+	}
+
+	/// App links made shareable: music:// pages are the same pages on https, and Spotify's
+	/// "spotify:search:…" links become the web player's search.
+	static func webURL(_ url: URL?) -> URL? {
+		guard let url else { return nil }
+		if url.scheme == "music", var page = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+			page.scheme = "https"
+			return page.url
+		}
+		guard url.scheme == "spotify" else { return url }
+		let query = url.absoluteString.replacingOccurrences(of: "spotify:search:", with: "")
+		return URL(string: "https://open.spotify.com/search/\(query)")
+	}
+
 	// MARK: - URL Resolution
 
 	private func resolveArtistURL(artist: String, preference: OpenLinksWith) async -> URL? {
@@ -179,60 +204,38 @@ final class LinkManager {
 	// MARK: - Apple Music Links
 
 	private func fetchArtistLinkMusic(artist: String) async -> URL? {
-		guard let url = URLHelpers.makeITunesSearchURL(query: artist, entity: "allArtist") else {
-			return nil
-		}
-
-		if let json = await JSONHelpers.fetchJSON(from: url),
-			let results = json["results"] as? [[String: Any]],
-			let firstResult = results.first,
-			let artistID = firstResult["artistId"] as? Int
-		{
-			return URL(string: "music://music.apple.com/artist/\(artistID)")
-		}
-
-		return nil
+		await musicLink(query: artist, entity: "allArtist", field: "artistLinkUrl")
 	}
 
 	private func fetchTrackLinkMusic(artist: String, track: String, album: String? = nil) async
 		-> URL?
 	{
-		var searchTerms = [artist, track]
-		if let album = album, album.isNotEmpty {
-			searchTerms.append(album)
-		}
-
-		let query = searchTerms.joined(separator: " ")
-		guard let url = URLHelpers.makeITunesSearchURL(query: query, entity: "song") else {
-			return nil
-		}
-
-		if let json = await JSONHelpers.fetchJSON(from: url),
-			let results = json["results"] as? [[String: Any]],
-			let firstResult = results.first,
-			let trackID = firstResult["trackId"] as? Int
-		{
-			return URL(string: "music://music.apple.com/song/\(trackID)")
-		}
-
-		return nil
+		let query = [artist, track, album ?? ""].filter(\.isNotEmpty).joined(separator: " ")
+		return await musicLink(query: query, entity: "song", field: "trackViewUrl")
 	}
 
 	private func fetchAlbumLinkMusic(artist: String, album: String) async -> URL? {
-		let query = "\(artist) \(album)"
-		guard let url = URLHelpers.makeITunesSearchURL(query: query, entity: "album") else {
-			return nil
-		}
+		await musicLink(query: "\(artist) \(album)", entity: "album", field: "collectionViewUrl")
+	}
 
-		if let json = await JSONHelpers.fetchJSON(from: url),
-			let results = json["results"] as? [[String: Any]],
-			let firstResult = results.first,
-			let collectionID = firstResult["collectionId"] as? Int
-		{
-			return URL(string: "music://music.apple.com/album/\(collectionID)")
-		}
+	/// The first search result's page, as a music:// link so it opens in the Music app. The
+	/// search gives full store links (country, album and track ids), which Music opens reliably.
+	private func musicLink(query: String, entity: String, field: String) async -> URL? {
+		guard let searchURL = URLHelpers.makeITunesSearchURL(query: query, entity: entity),
+			let json = await JSONHelpers.fetchJSON(from: searchURL),
+			let page = ((json["results"] as? [[String: Any]])?.first?[field] as? String)
+				.flatMap(URLComponents.init(string:))
+		else { return nil }
+		return Self.musicAppURL(page)
+	}
 
-		return nil
+	/// Drops iTunes' "uo" tracking parameter and swaps https for music://.
+	static func musicAppURL(_ page: URLComponents) -> URL? {
+		var page = page
+		page.scheme = "music"
+		page.queryItems = page.queryItems?.filter { $0.name != "uo" }
+		if page.queryItems?.isEmpty == true { page.queryItems = nil }
+		return page.url
 	}
 
 	// MARK: - Spotify Links

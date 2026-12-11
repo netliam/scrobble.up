@@ -40,10 +40,10 @@ final class MenuBuilder {
 
 	// MARK: - Recent Track Placeholders
 
-	func createRecentTrackPlaceholders(count: Int) -> [NSMenuItem] {
+	func createRecentTrackPlaceholders(count: Int, width: CGFloat = 260) -> [NSMenuItem] {
 		return (0..<count).map { _ in
 			let item = NSMenuItem(title: "—", action: nil, keyEquivalent: "")
-			let view = RecentlyPlayedMenuItemView(width: 260)
+			let view = RecentlyPlayedMenuItemView(width: width)
 			view.configure(title: "—", subtitle: nil, image: nil)
 			item.view = view
 			return item

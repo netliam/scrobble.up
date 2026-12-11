@@ -9,10 +9,40 @@ import AppKit
 import Foundation
 import LastFM
 
+/// A signed-in user's numbers on one service, for the menu and the player's stats card.
+struct UserStats: Equatable {
+	let name: String
+	let scrobbles: UInt
+	/// Last.fm only.
+	let artists: UInt?
+	let loved: UInt
+	let avatar: URL?
+}
+
 final class UserStatsUpdater {
 
 	private let lastFm = LastFmManager.shared
 	private let listenBrainz = ListenBrainzManager.shared
+
+	/// nil when signed out or the request failed.
+	func fetchStats(for service: ScrobblerService) async -> UserStats? {
+		switch service {
+		case .lastFm:
+			async let userInfo = lastFm.fetchUserInfo()
+			async let loved = lastFm.fetchLovedTracksCount()
+			guard let info = await userInfo else { return nil }
+			return UserStats(
+				name: info.name, scrobbles: info.playcount, artists: info.artistCount,
+				loved: await loved, avatar: info.image.medium)
+		case .listenBrainz:
+			guard let username = listenBrainz.username,
+				let stats = await listenBrainz.stats.fetchUserStats()
+			else { return nil }
+			return UserStats(
+				name: username, scrobbles: stats.listenCount, artists: nil,
+				loved: stats.lovedTracksCount, avatar: nil)
+		}
+	}
 
 	func updateUserStats(
 		profileItem: NSMenuItem,
@@ -21,82 +51,18 @@ final class UserStatsUpdater {
 		lovedTracksRow: MenuItemStatsRowView,
 		service: ScrobblerService
 	) {
-		switch service {
-		case .lastFm:
-			updateLastFmStats(
-				profileItem: profileItem, scrobblesRow: scrobblesRow, artistsRow: artistsRow!,
-				lovedTracksRow: lovedTracksRow)
-		case .listenBrainz:
-			updateListenBrainzStats(
-				profileItem: profileItem, scrobblesRow: scrobblesRow, lovedTracksRow: lovedTracksRow
-			)
-		}
-	}
-
-	// MARK: - Last.fm
-
-	private func updateLastFmStats(
-		profileItem: NSMenuItem,
-		scrobblesRow: MenuItemStatsRowView,
-		artistsRow: MenuItemStatsRowView,
-		lovedTracksRow: MenuItemStatsRowView
-	) {
 		Task {
-			async let userInfoTask = lastFm.fetchUserInfo()
-			async let lovedTracksCountTask = lastFm.fetchLovedTracksCount()
-
-			guard let userInfo = await userInfoTask else {
-				await MainActor.run {
-					profileItem.title = "Open profile..."
-					scrobblesRow.updateValue("—")
-					artistsRow.updateValue("—")
-					lovedTracksRow.updateValue("—")
-				}
-				return
-			}
-
-			let lovedTracksCount = await lovedTracksCountTask
-
+			let stats = await fetchStats(for: service)
 			await MainActor.run {
-				profileItem.title = "Open \(userInfo.name)'s profile..."
-				scrobblesRow.updateValue(formatNumber(userInfo.playcount))
-				artistsRow.updateValue(formatNumber(userInfo.artistCount))
-				lovedTracksRow.updateValue(formatNumber(lovedTracksCount))
+				profileItem.title = stats.map { "Open \($0.name)'s profile..." } ?? "Open profile..."
+				scrobblesRow.updateValue(stats.map { Self.formatNumber($0.scrobbles) } ?? "—")
+				artistsRow?.updateValue(stats?.artists.map(Self.formatNumber) ?? "—")
+				lovedTracksRow.updateValue(stats.map { Self.formatNumber($0.loved) } ?? "—")
 			}
 		}
 	}
 
-	// MARK: - ListenBrainz
-
-	private func updateListenBrainzStats(
-		profileItem: NSMenuItem,
-		scrobblesRow: MenuItemStatsRowView,
-		lovedTracksRow: MenuItemStatsRowView
-	) {
-		Task {
-			guard let username = listenBrainz.username else {
-				await MainActor.run {
-					profileItem.title = "Open profile..."
-					scrobblesRow.updateValue("—")
-					lovedTracksRow.updateValue("—")
-				}
-				return
-			}
-
-			let stats = await listenBrainz.stats.fetchUserStats()
-
-			await MainActor.run {
-				profileItem.title = "Open \(username)'s profile..."
-				scrobblesRow.updateValue(formatNumber(stats?.listenCount ?? 0))
-				lovedTracksRow.updateValue(formatNumber(stats?.lovedTracksCount ?? 0))
-			}
-		}
-	}
-
-	private func formatNumber(_ number: UInt) -> String {
-		let formatter = NumberFormatter()
-		formatter.numberStyle = .decimal
-		formatter.groupingSeparator = ","
-		return formatter.string(from: NSNumber(value: number)) ?? "\(number)"
+	static func formatNumber(_ number: UInt) -> String {
+		number.formatted(.number.grouping(.automatic))
 	}
 }

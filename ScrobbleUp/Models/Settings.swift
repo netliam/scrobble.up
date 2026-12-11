@@ -88,6 +88,12 @@ enum ArtworkSource: String, CaseIterable, Codable {
 // MARK: - SimilarSource
 
 /// Where Recently Played submenus get similar artists and tracks.
+/// What clicking the menu bar icon opens.
+enum MenuBarStyle: String, CaseIterable, Codable {
+	case player = "player"
+	case listenHistory = "listenHistory"
+}
+
 enum SimilarSource: String, CaseIterable, Codable {
 	case lastFm = "lastFm"
 	case listenBrainz = "listenBrainz"

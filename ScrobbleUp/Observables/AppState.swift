@@ -28,6 +28,14 @@ class AppState: ObservableObject {
 		var elapsed: TimeInterval = 0
 		var updatedAt = Date()
 
+		/// Shows a command's effect at once; MediaRemote's own report arrives a beat later and
+		/// overwrites it.
+		mutating func apply(isPlaying: Bool? = nil, elapsed: TimeInterval? = nil, at date: Date = Date()) {
+			self.elapsed = elapsed ?? self.elapsed(at: date)
+			if let isPlaying { self.isPlaying = isPlaying }
+			updatedAt = date
+		}
+
 		func elapsed(at date: Date) -> TimeInterval {
 			let position = isPlaying ? elapsed + date.timeIntervalSince(updatedAt) : elapsed
 			return duration.map { min(position, $0) } ?? position

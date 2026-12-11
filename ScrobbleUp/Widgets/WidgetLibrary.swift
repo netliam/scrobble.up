@@ -139,10 +139,14 @@ final class WidgetLibrary: ObservableObject {
 		}
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
-		var name = "\(entry.name) Copy"
+		// The name becomes the file name; "/" or "../" in a shared widget's name must not leave
+		// the folder.
+		let base = entry.name.replacingOccurrences(of: "/", with: "-")
+			.replacingOccurrences(of: ":", with: "-")
+		var name = "\(base) Copy"
 		var counter = 2
 		while FileManager.default.fileExists(atPath: folder.appending(path: "\(name).json").path) {
-			name = "\(entry.name) Copy \(counter)"
+			name = "\(base) Copy \(counter)"
 			counter += 1
 		}
 		let url = folder.appending(path: "\(name).json")

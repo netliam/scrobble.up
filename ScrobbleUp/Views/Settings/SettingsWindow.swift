@@ -8,13 +8,14 @@ import Combine
 import SwiftUI
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-	case general, widget, notifications, shortcuts, lastfm, listenbrainz, scrobbler
+	case general, menuBar, widget, notifications, shortcuts, lastfm, listenbrainz, scrobbler
 
 	var id: Self { self }
 
 	var title: String {
 		switch self {
 		case .general: "General"
+		case .menuBar: "Menu Bar"
 		case .widget: "Widget"
 		case .notifications: "Notifications"
 		case .shortcuts: "Shortcuts"
@@ -27,6 +28,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 	@ViewBuilder var icon: some View {
 		switch self {
 		case .general: Image(systemName: "gear")
+		case .menuBar: Image(systemName: "menubar.rectangle")
 		case .widget: Image(systemName: "widget.small")
 		case .notifications: Image(systemName: "bell.badge.fill")
 		case .shortcuts: Image(systemName: "keyboard")
@@ -39,6 +41,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 	@ViewBuilder var content: some View {
 		switch self {
 		case .general: GeneralSettingsPane()
+		case .menuBar: MenuBarSettingsPane()
 		case .widget: WidgetSettingsPane()
 		case .notifications: NotificationsSettingsPane()
 		case .shortcuts: ShortcutSettingsPane()

@@ -31,12 +31,9 @@ final class PlayerManager: ObservableObject {
 
 	@Published private(set) var isCurrentTrackFavorited: Bool = false
 
-	@Published private(set) var favoriteState: TrackFavoriteState = .init()
-
-	@Published private(set) var isLoading: Bool = false
-
 	// MARK: - Current Track Cache
 
+	private var favoriteState = TrackFavoriteState()
 	private var currentTrackKey: String?
 
 	private init() {}
@@ -45,48 +42,22 @@ final class PlayerManager: ObservableObject {
 
 	func setFavoriteState(favorited: Bool? = nil, title: String? = nil, artist: String? = nil) async
 	{
-		let trackTitle: String
-		let trackArtist: String
-		let isCurrentTrack: Bool
-
-		if let title = title, let artist = artist {
-			trackTitle = title
-			trackArtist = artist
-			isCurrentTrack = false
-		} else {
-			let track = appState.currentTrack
-			trackTitle = track.title
-			trackArtist = track.artist
-			isCurrentTrack = true
-		}
+		let track = appState.currentTrack
+		let isCurrentTrack = title == nil || artist == nil
+		let trackTitle = title ?? track.title
+		let trackArtist = artist ?? track.artist
 
 		guard !trackTitle.isEmpty, trackTitle != "-" else { return }
 
+		let key = makeTrackKey(artist: trackArtist, title: trackTitle)
+		// The song can change during the network calls; only the song asked about gets the result.
+		var stillCurrent: Bool { isCurrentTrack && key == playingKey }
 		let targetFavorited = favorited ?? !isCurrentTrackFavorited
-
-		if isCurrentTrack {
-			isLoading = true
-		}
-		defer {
-			if isCurrentTrack {
-				isLoading = false
-			}
-		}
-
-		notifications.favoriteTrack(
-			trackName: trackTitle,
-			favorited: targetFavorited,
-			artwork: appState.currentTrack.image
-		)
-
-		var results = FavoriteOperationResults()
+		var anySuccess = false
 
 		if UserDefaults.standard.get(\.syncLikes) && isCurrentTrack {
-			let authorized = await appleMusic.ensureAuthorization()
-			if authorized {
-				let success = await appleMusic.setFavorite(
-					targetFavorited, track: appState.currentTrack)
-				results.appleMusicSuccess = success
+			if await appleMusic.ensureAuthorization() {
+				anySuccess = await appleMusic.setFavorite(targetFavorited, track: track) || anySuccess
 			}
 		}
 
@@ -97,12 +68,9 @@ final class PlayerManager: ObservableObject {
 				} else {
 					try await lastFm.unloveTrack(track: trackTitle, artist: trackArtist)
 				}
-				results.lastFmSuccess = true
-				if isCurrentTrack {
-					favoriteState.lastFm = targetFavorited
-				}
+				anySuccess = true
+				if stillCurrent { favoriteState.lastFm = targetFavorited }
 			} catch {
-				results.lastFmError = error.localizedDescription
 				print("Last.fm love/unlove error: \(error.localizedDescription)")
 			}
 		}
@@ -114,17 +82,21 @@ final class PlayerManager: ObservableObject {
 				} else {
 					try await listenBrainz.feedback.unloveTrack(artist: trackArtist, track: trackTitle)
 				}
-				results.listenBrainzSuccess = true
-				if isCurrentTrack {
-					favoriteState.listenBrainz = targetFavorited
-				}
+				anySuccess = true
+				if stillCurrent { favoriteState.listenBrainz = targetFavorited }
 			} catch {
-				results.listenBrainzError = error.localizedDescription
 				print("ListenBrainz love/unlove error: \(error.localizedDescription)")
 			}
 		}
 
-		if results.anySuccess && isCurrentTrack {
+		guard anySuccess else { return }
+		notifications.favoriteTrack(
+			trackName: trackTitle,
+			favorited: targetFavorited,
+			artwork: isCurrentTrack ? track.image : nil
+		)
+
+		if stillCurrent {
 			isCurrentTrackFavorited = targetFavorited
 			favoriteState.local = targetFavorited
 
@@ -140,23 +112,14 @@ final class PlayerManager: ObservableObject {
 
 	func fetchFavoriteState(title: String? = nil, artist: String? = nil) async -> TrackFavoriteState
 	{
-		let trackTitle: String
-		let trackArtist: String
-		let isCurrentTrack: Bool
+		let track = appState.currentTrack
+		let isCurrentTrack = title == nil || artist == nil
+		let trackTitle = title ?? track.title
+		let trackArtist = artist ?? track.artist
 
-		if let title = title, let artist = artist {
-			trackTitle = title
-			trackArtist = artist
-			isCurrentTrack = false
-		} else {
-			let track = appState.currentTrack
-			guard !track.title.isEmpty, track.title != "-" else {
-				resetFavoriteState()
-				return TrackFavoriteState()
-			}
-			trackTitle = track.title
-			trackArtist = track.artist
-			isCurrentTrack = true
+		if isCurrentTrack && (trackTitle.isEmpty || trackTitle == "-") {
+			resetFavoriteState()
+			return TrackFavoriteState()
 		}
 
 		let trackKey = makeTrackKey(artist: trackArtist, title: trackTitle)
@@ -166,39 +129,34 @@ final class PlayerManager: ObservableObject {
 				return favoriteState
 			}
 			currentTrackKey = trackKey
-			isLoading = true
-		}
-
-		defer {
-			if isCurrentTrack {
-				isLoading = false
-			}
 		}
 
 		var newState = TrackFavoriteState()
 
 		if UserDefaults.standard.get(\.lastFmEnabled) && lastFm.username != nil {
-			let isLoved = await lastFm.isTrackLoved(artist: trackArtist, track: trackTitle)
-			newState.lastFm = isLoved
+			newState.lastFm = await lastFm.isTrackLoved(artist: trackArtist, track: trackTitle)
 		}
 
 		if UserDefaults.standard.get(\.listenBrainzEnabled) && listenBrainz.username != nil {
-			let isLoved = await listenBrainz.feedback.isTrackLoved(artist: trackArtist, track: trackTitle)
-			newState.listenBrainz = isLoved
+			newState.listenBrainz = await listenBrainz.feedback.isTrackLoved(
+				artist: trackArtist, track: trackTitle)
 		}
 
 		if UserDefaults.standard.get(\.syncLikes) && isCurrentTrack {
-			let track = appState.currentTrack
-			let isLoved = await appleMusic.currentFavoriteState(track: track)
-			newState.appleMusic = isLoved ?? false
+			newState.appleMusic = await appleMusic.currentFavoriteState(track: track) ?? false
 		}
 
-		if isCurrentTrack {
+		// A skip during the lookups starts a lookup for the new song; this one is stale.
+		if isCurrentTrack && trackKey == playingKey && trackKey == currentTrackKey {
 			favoriteState = newState
 			isCurrentTrackFavorited = newState.isFavoritedOnAnyService
 		}
 
 		return newState
+	}
+
+	private var playingKey: String {
+		makeTrackKey(artist: appState.currentTrack.artist, title: appState.currentTrack.title)
 	}
 
 	func fetchFavoriteStateForCurrentTrack() async {
