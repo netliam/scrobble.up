@@ -109,8 +109,8 @@ struct WidgetNodeView: View {
 	}
 
 	private func nodes(_ children: [WidgetNode]) -> some View {
-		// A fixed order keeps a layer that's leaving on top while it animates out; without it a
-		// ZStack draws the exit behind its siblings, so a slide-down happened under the cover.
+		// A fixed order keeps a leaving layer on top while it animates out; otherwise a ZStack
+		// draws the exit behind its siblings.
 		ForEach(children.indices, id: \.self) { WidgetNodeView(node: children[$0]).zIndex(Double($0)) }
 	}
 

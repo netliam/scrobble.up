@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Service for fetching album artwork from Cover Art Archive
 final class ListenBrainzArtworkService {
 	private let config: ListenBrainzConfig
 

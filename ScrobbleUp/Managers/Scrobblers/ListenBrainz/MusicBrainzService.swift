@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Service for interacting with MusicBrainz API
 actor MusicBrainzService {
 	private let http: HTTPHelper
 	private var mbidCache: [String: String] = [:]
@@ -35,7 +34,6 @@ actor MusicBrainzService {
 			return mbid
 		}
 
-		// Try without quotes
 		if let mbid = try await searchMusicBrainz(
 			query: "recording:\(cleanTrack) AND artist:\(cleanArtist)"
 		) {
@@ -43,7 +41,6 @@ actor MusicBrainzService {
 			return mbid
 		}
 
-		// Try simple search
 		if let mbid = try await searchMusicBrainz(
 			query: "\(cleanTrack) \(cleanArtist)"
 		) {
@@ -184,7 +181,6 @@ actor MusicBrainzService {
 	private func cleanSearchString(_ string: String) -> String {
 		var cleaned = string
 
-		// Remove featuring artists
 		let featuringPatterns = ["(feat.", "(ft.", "feat.", "ft.", "featuring"]
 		for pattern in featuringPatterns {
 			if let range = cleaned.range(of: pattern, options: .caseInsensitive) {
@@ -192,7 +188,6 @@ actor MusicBrainzService {
 			}
 		}
 
-		// Remove version suffixes
 		let suffixPatterns = [
 			"- Remaster", "- Remastered", "(Remaster)", "(Remastered)",
 			"- Live", "(Live)", "- Explicit", "(Explicit)",
@@ -204,7 +199,6 @@ actor MusicBrainzService {
 			}
 		}
 
-		// Escape special characters
 		let specialChars = [
 			"\\", "+", "-", "&&", "||", "!", "(", ")", "{", "}", "[", "]",
 			"^", "~", "*", "?", ":", "/",
@@ -213,7 +207,6 @@ actor MusicBrainzService {
 			cleaned = cleaned.replacingOccurrences(of: char, with: " ")
 		}
 
-		// Clean up whitespace
 		cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
 		cleaned = cleaned.replacingOccurrences(of: "  ", with: " ")
 

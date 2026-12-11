@@ -30,7 +30,6 @@ struct LastFmSignInView: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 24) {
-			// Logo Panel
 			VStack {
 				Spacer()
 				Image(nsImage: NSImage(named: "LastFm.logo.full")!)

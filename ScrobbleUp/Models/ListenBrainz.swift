@@ -54,7 +54,6 @@ struct ListenBrainzTopAlbum {
 	let caaId: Int?
 	let caaReleaseMbid: String?
 
-	/// Returns the Cover Art Archive URL for this album's artwork, if available
 	var artworkURL: URL? {
 		if let caaReleaseMbid = caaReleaseMbid, let caaId = caaId {
 			return URL(

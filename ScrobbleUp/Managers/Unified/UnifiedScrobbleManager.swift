@@ -233,7 +233,6 @@ final class UnifiedScrobbleManager: ObservableObject {
 		var errors: [String] = []
 		var anySent = false
 
-		// Last.fm
 		if lastFmActive {
 			do {
 				try await lastFm.updateNowPlaying(
@@ -248,7 +247,6 @@ final class UnifiedScrobbleManager: ObservableObject {
 			}
 		}
 
-		// ListenBrainz
 		if listenBrainzActive {
 			do {
 				try await listenBrainz.scrobbling.updateNowPlaying(

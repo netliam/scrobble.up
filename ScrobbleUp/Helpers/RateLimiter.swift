@@ -21,7 +21,6 @@ actor RateLimiter {
 		self.minimumInterval = minimumInterval
 	}
 
-	/// Waits for this caller's turn.
 	func waitIfNeeded() async {
 		let now = ContinuousClock.now
 		let slot = max(now, nextSlot ?? now)

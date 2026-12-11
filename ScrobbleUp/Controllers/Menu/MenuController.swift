@@ -17,7 +17,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private let lastFm: LastFmManager = .shared
 	private let listenBrainz: ListenBrainzManager = .shared
 
-	// Menu components
 	private let menu = NSMenu()
 	private let menuBuilder: MenuBuilder
 	private let recentTracksUpdater: RecentTracksUpdater
@@ -51,7 +50,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	}()
 	private var menuBarStyle: MenuBarStyle { UserDefaults.standard.get(\.menuBarStyle) }
 
-	// Last.fm views
 	private var lastFmTopAlbumsGridView: TopAlbumsGridView?
 	private var lastFmTopAlbumsHeaderView: MenuItemHeaderView?
 	private var lastFmProfileMenuItem: NSMenuItem?
@@ -59,7 +57,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private var lastFmArtistsRowView: MenuItemStatsRowView?
 	private var lastFmLovedTracksRowView: MenuItemStatsRowView?
 
-	// ListenBrainz views
 	private var listenBrainzTopAlbumsGridView: TopAlbumsGridView?
 	private var listenBrainzTopAlbumsHeaderView: MenuItemHeaderView?
 	private var listenBrainzProfileMenuItem: NSMenuItem?
@@ -157,12 +154,10 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			let track = appState.currentTrack
 			var components: [String] = []
 
-			// Add title and artist
 			if !track.title.isEmpty && track.title != "-" {
 				components.append("\(track.title) - \(track.artist)")
 			}
 
-			// Add album if enabled and available
 			if showAlbum, let album = track.album, !album.isEmpty {
 				components.append("(\(album))")
 			}
@@ -326,7 +321,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		listenBrainzScrobblesRowView = nil
 		listenBrainzLovedTracksRowView = nil
 
-		// Recently Played section
 		let recentlyPlayedHeader = menuBuilder.createSectionHeader(title: "Recently Played")
 		menu.addItem(recentlyPlayedHeader)
 
@@ -335,7 +329,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 		menu.addItem(NSMenuItem.separator())
 
-		// Player selection (if both players running)
 		if shouldShowPlayerSelection() {
 			let playerItems = menuBuilder.createPlayerSelectionSection(
 				target: menuActions,
@@ -345,7 +338,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			menu.addItem(NSMenuItem.separator())
 		}
 
-		// Last.fm section
 		if lastFm.username != nil {
 			let lastFmItem = menuBuilder.createScrobblerSection(
 				for: .lastFm,
@@ -354,11 +346,9 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			)
 			menu.addItem(lastFmItem)
 
-			// Store references to Last.fm views for updates
 			extractViewReferences(from: lastFmItem, for: .lastFm)
 		}
 
-		// ListenBrainz section
 		if listenBrainz.username != nil {
 			let listenBrainzItem = menuBuilder.createScrobblerSection(
 				for: .listenBrainz,
@@ -367,7 +357,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			)
 			menu.addItem(listenBrainzItem)
 
-			// Store references to ListenBrainz views for updates
 			extractViewReferences(from: listenBrainzItem, for: .listenBrainz)
 		}
 
@@ -456,18 +445,15 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
 		refreshRecentTracks()
 
-		// Update player selection checkmarks
 		if shouldShowPlayerSelection() {
 			updatePlayerSelectionCheckmarks()
 		}
 
-		// Refresh Last.fm
 		if lastFm.username != nil {
 			refreshUserStats(for: .lastFm)
 			refreshTopAlbums(for: .lastFm)
 		}
 
-		// Refresh ListenBrainz
 		if listenBrainz.username != nil {
 			refreshUserStats(for: .listenBrainz)
 			refreshTopAlbums(for: .listenBrainz)

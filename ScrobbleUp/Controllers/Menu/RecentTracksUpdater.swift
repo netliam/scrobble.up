@@ -86,7 +86,6 @@ final class RecentTracksUpdater {
 			let visibleEntries = Array(entries.prefix(items.count))
 			let newTrackKeys = visibleEntries.map { CacheHelpers.makeCacheKey(for: $0) }
 
-			// Update items with entries
 			for (index, entry) in visibleEntries.enumerated() {
 				let item = items[index]
 				let cacheKey = newTrackKeys[index]
@@ -96,7 +95,6 @@ final class RecentTracksUpdater {
 
 				self.configureTrackItem(item, with: entry)
 
-				// Check if artwork is needed
 				let needsArtwork = self.shouldFetchArtwork(for: entry, in: item)
 
 				if isNewTrack || needsArtwork {
@@ -117,7 +115,6 @@ final class RecentTracksUpdater {
 			self.lastDisplayedTracks = newTrackKeys
 			self.displayedItems = Array(items.prefix(visibleEntries.count))
 
-			// Hide unused items
 			items.dropFirst(entries.count).prefix(5 - entries.count).forEach {
 				self.configureEmptyTrackItem($0)
 			}

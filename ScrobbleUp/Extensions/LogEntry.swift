@@ -103,7 +103,6 @@ extension LogEntry {
         let artistTrimmed = artist.trimmingCharacters(in: .whitespaces)
         let titleTrimmed = title.trimmingCharacters(in: .whitespaces)
         
-        // Check if data looks like corrupted/placeholder data
         let isCorrupted = (
             artistTrimmed.isEmpty ||
             titleTrimmed.isEmpty ||

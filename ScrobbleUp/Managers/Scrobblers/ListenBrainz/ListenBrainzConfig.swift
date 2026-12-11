@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Shared configuration for ListenBrainz services
 final class ListenBrainzConfig {
 	static let shared = ListenBrainzConfig()
 	static let defaultBaseURL = "https://api.listenbrainz.org"

@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Service for fetching user statistics and top content from ListenBrainz
 final class ListenBrainzStatsService {
 	private let config: ListenBrainzConfig
 

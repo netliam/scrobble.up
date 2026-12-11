@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Service for submitting listens and now playing updates to ListenBrainz
 final class ListenBrainzScrobblingService {
 	private let config: ListenBrainzConfig
 

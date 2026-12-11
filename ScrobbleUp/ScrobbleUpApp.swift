@@ -80,13 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NS
 
 		showOnboardingIfNeeded()
 
-		// Observe showIconInDock changes
 		UserDefaults.standard.observe(\.showIconInDock) { [weak self] newValue in
 			self?.updateActivationPolicy()
 		}
 		.store(in: &cancellables)
 
-		// Observe showArtworkInDock changes
 		UserDefaults.standard.observe(\.showArtworkInDock) { [weak self] newValue in
 			if !newValue {
 				DockIconManager.shared.resetToDefaultIcon()
@@ -96,7 +94,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate, NS
 		}
 		.store(in: &cancellables)
 
-		// Observe app launches/quits
 		NSWorkspace.shared.notificationCenter.addObserver(
 			self,
 			selector: #selector(appDidLaunchOrTerminate),

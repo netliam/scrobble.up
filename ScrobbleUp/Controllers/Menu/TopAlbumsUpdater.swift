@@ -97,14 +97,12 @@ final class TopAlbumsUpdater {
 				await LinkManager.shared.openAlbum(artist: artist, album: album)
 			case .listenBrainz:
 				if let mbid = mbid {
-					// Open MusicBrainz release group page
 					if let url = URL(string: "https://musicbrainz.org/release-group/\(mbid)") {
 						_ = await MainActor.run {
 							NSWorkspace.shared.open(url)
 						}
 					}
 				} else {
-					// Fallback to Last.fm
 					await LinkManager.shared.openAlbum(artist: artist, album: album)
 				}
 			}

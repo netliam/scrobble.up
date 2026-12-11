@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Service for managing track feedback (love/unlove) on ListenBrainz
 final class ListenBrainzFeedbackService {
 	private let config: ListenBrainzConfig
 

@@ -252,7 +252,6 @@ class AlbumArtworkView: NSView {
 	private func showPopover() {
 		guard let title = albumTitle, let artist = albumArtist else { return }
 
-		// Create popover content
 		let label = NSTextField(labelWithString: "\(title)\n\(artist)")
 		label.font = .systemFont(ofSize: 11)
 		label.textColor = .labelColor
@@ -268,7 +267,6 @@ class AlbumArtworkView: NSView {
 		let contentVC = NSViewController()
 		contentVC.view = contentView
 
-		// Create and show popover
 		let popover = NSPopover()
 		popover.contentViewController = contentVC
 		popover.behavior = .transient

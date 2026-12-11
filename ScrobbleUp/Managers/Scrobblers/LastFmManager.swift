@@ -318,7 +318,6 @@ final class LastFmManager: ObservableObject {
 	// MARK: - Misc Functions
 
 	func fetchArtworkURL(artist: String, track: String, album: String?) async -> URL? {
-		// Try album artwork first if album is provided
 		if let album = album, !album.isEmpty {
 			let albumInfo = await fetchAlbumInfo(artist: artist, album: album)
 			if let images = albumInfo?.image,
@@ -328,7 +327,6 @@ final class LastFmManager: ObservableObject {
 			}
 		}
 
-		// Fallback to track artwork
 		let trackInfo = await fetchTrackInfo(artist: artist, track: track)
 		if let images = trackInfo?.album?.image,
 			let artwork = bestImageURL(images: images)

@@ -162,7 +162,6 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 		let side: CGFloat = 200
 		window.setContentSize(NSSize(width: side, height: side))
 
-		// Center on screen
 		if let screen = NSScreen.main {
 			let screenFrame = screen.visibleFrame
 			let windowFrame = window.frame
@@ -171,7 +170,6 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 			window.setFrameOrigin(NSPoint(x: x, y: y))
 		}
 
-		// Show window with fade in
 		window.alphaValue = 0
 		window.orderFrontRegardless()
 
@@ -180,7 +178,6 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 			window.animator().alphaValue = 1
 		}
 
-		// Auto-hide after delay
 		hudTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
 			self?.hideHUD()
 		}
@@ -219,7 +216,6 @@ class NotificationsController: NSObject, UNUserNotificationCenterDelegate,
 
 		if response.notification.request.content.categoryIdentifier == "UPDATE_AVAILABLE" {
 			if response.actionIdentifier == "INSTALL_UPDATE" {
-				// Trigger the update installation
 				AppDelegate.shared?.updaterController?.checkForUpdates(nil)
 			}
 			// "LATER" action or default tap - do nothing

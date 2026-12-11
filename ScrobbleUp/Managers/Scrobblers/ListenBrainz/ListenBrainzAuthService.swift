@@ -7,7 +7,6 @@
 
 import Foundation
 
-/// Service for handling ListenBrainz authentication
 final class ListenBrainzAuthService {
 	private let config: ListenBrainzConfig
 

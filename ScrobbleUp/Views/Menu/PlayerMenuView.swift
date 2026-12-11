@@ -395,7 +395,6 @@ private struct ToggleButton: View {
 	}
 }
 
-/// The Recently Played rows in a rounded card.
 private struct RecentRowsCard: View {
 	let rows: [NSView]
 

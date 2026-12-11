@@ -37,7 +37,6 @@ final class DesktopWidgetWindowController {
 	}
 
 	private func observeSettings() {
-		// Observe widget enabled/disabled
 		UserDefaults.standard.observe(\.showDesktopWidget) { [weak self] enabled in
 			Task { @MainActor in
 				if enabled {
@@ -49,7 +48,6 @@ final class DesktopWidgetWindowController {
 		}
 		.store(in: &cancellables)
 
-		// Observe window behavior changes
 		UserDefaults.standard.observe(\.widgetWindowBehavior) { [weak self] _ in
 			Task { @MainActor in
 				self?.updateWindowLevel()

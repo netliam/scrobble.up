@@ -32,7 +32,6 @@ struct ListenBrainzTokenInputView: View {
 
 	var body: some View {
 		HStack(alignment: .top, spacing: 24) {
-			// Logo Panel
 			VStack {
 				Spacer()
 				Image(nsImage: NSImage(named: "ListenBrainz.logo")!)
@@ -48,7 +47,6 @@ struct ListenBrainzTokenInputView: View {
 				in: RoundedRectangle(cornerRadius: 12)
 			)
 
-			// Token input form
 			VStack(alignment: .leading, spacing: 20) {
 				VStack(alignment: .leading, spacing: 12) {
 					Text("User Token")

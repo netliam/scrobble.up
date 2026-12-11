@@ -33,28 +33,23 @@ enum HTTPError: LocalizedError {
 	}
 }
 
-/// HTTP methods supported by the helper
 enum HTTPMethod: String {
 	case get = "GET"
 	case post = "POST"
 }
 
-/// A helper class for making HTTP requests
 final class HTTPHelper {
 	static let shared = HTTPHelper()
 
 	let userAgent: String
 
-	/// URL session for making requests
 	let session: URLSession
 
-	/// Creates an HTTPHelper with custom configuration
 	init(userAgent: String, session: URLSession = .shared) {
 		self.userAgent = userAgent
 		self.session = session
 	}
 
-	/// Private initializer for singleton
 	private init() {
 		let appVersion =
 			Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
@@ -64,15 +59,12 @@ final class HTTPHelper {
 		let configuration = URLSessionConfiguration.default
 		configuration.timeoutIntervalForRequest = 30
 		configuration.timeoutIntervalForResource = 60
-		// Enable TLS 1.2 minimum for better compatibility
 		configuration.tlsMinimumSupportedProtocolVersion = .TLSv12
 		self.session = URLSession(configuration: configuration)
 	}
 
-	/// Helper to check if an error is a TLS error that should be retried
 	private func isTLSError(_ error: Error) -> Bool {
 		let nsError = error as NSError
-		// Check for TLS-related errors
 		if nsError.domain == NSURLErrorDomain {
 			return nsError.code == NSURLErrorSecureConnectionFailed  // -1200
 				|| nsError.code == NSURLErrorServerCertificateUntrusted  // -1202
@@ -81,7 +73,6 @@ final class HTTPHelper {
 		return false
 	}
 
-	/// Performs a request with retry logic for TLS errors
 	private func performWithRetry<T>(
 		maxAttempts: Int = 3,
 		operation: @escaping () async throws -> T
@@ -94,7 +85,6 @@ final class HTTPHelper {
 			} catch {
 				lastError = error
 
-				// Only retry on TLS errors
 				guard isTLSError(error), attempt < maxAttempts else {
 					throw error
 				}
@@ -109,7 +99,6 @@ final class HTTPHelper {
 		throw lastError ?? HTTPError.invalidResponse
 	}
 
-	/// Performs a GET request
 	func get(url: URL, headers: [String: String]? = nil) async throws -> Data {
 		return try await performWithRetry {
 			var request = URLRequest(url: url)
@@ -127,7 +116,6 @@ final class HTTPHelper {
 		}
 	}
 
-	/// Performs a POST request
 	func post(url: URL, body: Data?, headers: [String: String]? = nil) async throws -> Data {
 		return try await performWithRetry {
 			var request = URLRequest(url: url)
@@ -146,7 +134,6 @@ final class HTTPHelper {
 		}
 	}
 
-	/// Performs a GET request and decodes the response as JSON dictionary
 	func getJSON(url: URL, headers: [String: String]? = nil) async throws -> [String: Any] {
 		let data = try await get(url: url, headers: headers)
 
@@ -162,7 +149,6 @@ final class HTTPHelper {
 		}
 	}
 
-	/// Performs a POST request with a JSON body
 	func postJSON(url: URL, json: [String: Any], headers: [String: String]? = nil) async throws
 		-> Data
 	{
@@ -198,7 +184,6 @@ final class HTTPHelper {
 		return (data, httpResponse)
 	}
 
-	/// Handles the HTTP response and throws appropriate errors
 	private func handleResponse(_ response: URLResponse) throws {
 		guard let httpResponse = response as? HTTPURLResponse else {
 			throw HTTPError.invalidResponse

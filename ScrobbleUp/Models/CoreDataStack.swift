@@ -61,7 +61,6 @@ final class CoreDataStack {
 
 		let desc = NSPersistentStoreDescription(url: url)
 
-		// Try lightweight migration first
 		desc.setOption(true as NSNumber, forKey: NSMigratePersistentStoresAutomaticallyOption)
 		desc.setOption(true as NSNumber, forKey: NSInferMappingModelAutomaticallyOption)
 
@@ -88,7 +87,6 @@ final class CoreDataStack {
 				toPath: url.deletingPathExtension().path + "-broken-\(stamp).sqlite" + suffix)
 		}
 
-		// Reload persistent stores
 		container.loadPersistentStores { _, error in
 			if let error = error {
 				fatalError("Core Data failed to recreate store: \(error)")

@@ -103,22 +103,18 @@ final class MenuBuilder {
 
 		let width: CGFloat = 260
 
-		// Profile button
 		let profileItem = NSMenuItem(
 			title: "Open profile...", action: profileAction, keyEquivalent: "")
 		profileItem.target = target
 		subMenu.addItem(profileItem)
 
-		// Top separator
 		subMenu.addItem(NSMenuItem.separator())
 
-		// Scrobbles row
 		let scrobblesRow = MenuItemStatsRowView(width: width, leftText: "Scrobbles")
 		let scrobblesItem = NSMenuItem()
 		scrobblesItem.view = scrobblesRow
 		subMenu.addItem(scrobblesItem)
 
-		// Artists row
 		if service == .lastFm {
 			let artistsRow = MenuItemStatsRowView(width: width, leftText: "Artists")
 			let artistsItem = NSMenuItem()
@@ -126,16 +122,13 @@ final class MenuBuilder {
 			subMenu.addItem(artistsItem)
 		}
 
-		// Loved tracks row
 		let lovedTracksRow = MenuItemStatsRowView(width: width, leftText: "Loved tracks")
 		let lovedTracksItem = NSMenuItem()
 		lovedTracksItem.view = lovedTracksRow
 		subMenu.addItem(lovedTracksItem)
 
-		// Bottom separator
 		subMenu.addItem(NSMenuItem.separator())
 
-		// Top Albums header - get period from appropriate key
 		let currentPeriod: TopAlbumPeriod
 		switch service {
 		case .lastFm:
@@ -153,7 +146,6 @@ final class MenuBuilder {
 		headerItem.view = topAlbumsHeader
 		subMenu.addItem(headerItem)
 
-		// Top albums grid
 		let gridView = TopAlbumsGridView(width: width)
 		let gridItem = NSMenuItem()
 		gridItem.view = gridView
