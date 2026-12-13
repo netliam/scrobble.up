@@ -24,8 +24,24 @@ enum Keys {
 
 	static let showCurrentTrackInStatusBar = UserDefaultsKey(
 		"showCurrentTrackInStatusBar", defaultValue: false)
-	static let showAlbumNameInStatusBar = UserDefaultsKey(
-		"showAlbumNameInStatusBar", defaultValue: false)
+	static let statusBarArtwork = UserDefaultsKey("statusBarArtwork", defaultValue: true)
+	/// `{title}`, `{artist}` and `{album}` are replaced with the playing track's values.
+	static let statusBarFormat = UserDefaultsKey("statusBarFormat", defaultValue: "{title} - {artist}")
+	static let statusBarTitleStyle = UserDefaultsKey(
+		"statusBarTitleStyle", defaultValue: StatusBarTextStyle(weight: .bold))
+	static let statusBarArtistStyle = UserDefaultsKey(
+		"statusBarArtistStyle", defaultValue: StatusBarTextStyle(weight: .medium))
+	static let statusBarAlbumStyle = UserDefaultsKey(
+		"statusBarAlbumStyle", defaultValue: StatusBarTextStyle())
+	static let statusBarPlayPause = UserDefaultsKey("statusBarPlayPause", defaultValue: false)
+	static let statusBarNext = UserDefaultsKey("statusBarNext", defaultValue: false)
+	static let statusBarPrevious = UserDefaultsKey("statusBarPrevious", defaultValue: false)
+	static let statusBarLove = UserDefaultsKey("statusBarLove", defaultValue: false)
+	/// Clicking the track plays or pauses; right-click or Control-click opens the menu.
+	static let statusBarClickToPlayPause = UserDefaultsKey(
+		"statusBarClickToPlayPause", defaultValue: false)
+	/// Comma-separated `StatusBarPart` raw values.
+	static let statusBarOrder = UserDefaultsKey("statusBarOrder", defaultValue: "artwork,text,previous,playPause,next,love")
 
 	static let showNotifications = UserDefaultsKey("showNotifications", defaultValue: true)
 	static let updateNotifications = UserDefaultsKey("updateNotifications", defaultValue: true)

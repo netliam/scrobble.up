@@ -14,21 +14,6 @@ final class MediaRemoteManager: ObservableObject {
 
 	let mediaController = MediaController()
 
-	private static let scrobblableBundleIDs: Set<String> = [
-		"com.apple.Music",
-		"com.spotify.client",
-		"com.tidal.desktop",
-		"com.amazon.music",
-		"com.deezer.deezer-desktop",
-		"com.pandora.desktop",
-		"com.soundcloud.desktop",
-		"tv.plex.plexamp",
-		"com.roon.Roon",
-		"com.audirvana.Audirvana-Plus",
-		"com.vox.vox",
-		"vr.HiFidelity",
-	]
-
 	private init() {}
 
 	func start(handler: @escaping (MusicInfo) -> Void) {
@@ -121,7 +106,8 @@ final class MediaRemoteManager: ObservableObject {
 		)
 	}
 
+	/// Only the music players `MusicSource` names; browsers and video apps aren't scrobbled.
 	private func isScrobblableContent(bundleIdentifier: String) -> Bool {
-		return Self.scrobblableBundleIDs.contains(bundleIdentifier)
+		MusicSource(rawValue: bundleIdentifier).map { $0 != .other } ?? false
 	}
 }

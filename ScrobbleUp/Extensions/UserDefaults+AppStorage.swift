@@ -78,7 +78,10 @@ extension UserDefaults {
 			.compactMap { [weak self] _ in
 				self?.get(keyPath)
 			}
+			// Compare against the value already sent, so a change to another key never fires.
+			.prepend(initialValue)
 			.removeDuplicates()
+			.dropFirst()
 			.sink { onChange($0) }
 	}
 
@@ -93,7 +96,10 @@ extension UserDefaults {
 			.compactMap { [weak self] _ in
 				self?.get(keyPath)
 			}
+			// Compare against the value already sent, so a change to another key never fires.
+			.prepend(initialValue)
 			.removeDuplicates(by: { $0.rawValue == $1.rawValue })
+			.dropFirst()
 			.sink { onChange($0) }
 	}
 
@@ -108,7 +114,10 @@ extension UserDefaults {
 			.compactMap { [weak self] _ -> T? in
 				self?.get(keyPath)
 			}
+			// Compare against the value already sent, so a change to another key never fires.
+			.prepend(initialValue)
 			.removeDuplicates()
+			.dropFirst()
 			.sink { onChange($0) }
 	}
 }

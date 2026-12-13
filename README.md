@@ -61,14 +61,9 @@ brew install netliam/homebrew-netliam/ScrobbleUp
 ### **Prerequisites**  
 - **macOS 14 Sonoma** or later
 - **Xcode 16** or later
-- **last.fm API key & secret**
-  - This can be obtained at: [Last.fm Create API Account](https://www.last.fm/api/account/create)
-    - You'll need to provide a description of the application
-      > A macOS menu bar application that scrobbles music via the system player to Last.fm.
 ### **Setup**
 1. Clone the repository
-2. Rename **Secrets.xcconfig.example** to **Secrets.xcconfig**
-3. Add the API key & secret you created to **Secrets.xcconfig**
+2. Open **ScrobbleUp.xcodeproj** in Xcode and build
 
 ---
 

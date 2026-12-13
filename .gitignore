@@ -52,7 +52,6 @@ fastlane/test_output
 *.moved-aside
 *.xcuserdatad
 *.xcassets/Assets.xcassets
-Configs/Secrets.xcconfig
 release.sh
 tag-and-release.sh
 appcast.xml.tmp

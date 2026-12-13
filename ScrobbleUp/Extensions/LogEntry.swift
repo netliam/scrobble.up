@@ -22,6 +22,9 @@ class LogEntry: NSManagedObject {
 	@NSManaged var lastFmPending: Bool
 	@NSManaged var listenBrainzPending: Bool
 
+	/// Still waiting on a service the retry will resend it to.
+	var isUnsent: Bool { lastFmPending || listenBrainzPending }
+
 	var status: Status {
 		if scrobbleFailed || nowPlayingFailed { return .failed }
 		if scrobbled { return .scrobbled }
@@ -46,47 +49,33 @@ extension LogEntry {
 		source: String,
 		context: NSManagedObjectContext
 	) -> LogEntry {
-        let cleanArtist = artist.trimmingCharacters(in: .whitespaces)
-        let cleanTitle = title.trimmingCharacters(in: .whitespaces)
-        let cleanAlbum = album?.trimmingCharacters(in: .whitespaces)
-        
-        guard !cleanArtist.isEmpty && !cleanTitle.isEmpty else {
-            print("Warning: Attempted to create LogEntry with empty artist or title. Artist: '\(artist)', Title: '\(title)'")
-            let entry = LogEntry(context: context)
-            entry.id = UUID()
-            entry.date = Date()
-            entry.artist = cleanArtist.isEmpty ? "Unknown Artist" : cleanArtist
-            entry.title = cleanTitle.isEmpty ? "Unknown Track" : cleanTitle
-            entry.album = cleanAlbum
-            entry.source = source
-            entry.nowPlayingSent = false
-            entry.nowPlayingFailed = false
-            entry.scrobbled = false
-            entry.scrobbleFailed = false
-            return entry
-        }
-        
-		let request = NSFetchRequest<LogEntry>(entityName: "LogEntry")
-		request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-			NSPredicate(format: "artist ==[c] %@", cleanArtist),
-			NSPredicate(format: "title ==[c] %@", cleanTitle),
-			NSPredicate(format: "scrobbled == NO"),
-			NSPredicate(format: "scrobbleFailed == NO"),  // keep failed plays for the retry
-			NSPredicate(format: "date > %@", Date().addingTimeInterval(-600) as NSDate),
-		])
-		request.fetchLimit = 1
-		request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+		let cleanArtist = artist.trimmingCharacters(in: .whitespaces)
+		let cleanTitle = title.trimmingCharacters(in: .whitespaces)
 
-		if let existing = try? context.fetch(request).first {
-			return existing
+		// A blank name gets a placeholder and its own entry, never another play's.
+		if !cleanArtist.isEmpty && !cleanTitle.isEmpty {
+			let request = NSFetchRequest<LogEntry>(entityName: "LogEntry")
+			request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+				NSPredicate(format: "artist ==[c] %@", cleanArtist),
+				NSPredicate(format: "title ==[c] %@", cleanTitle),
+				NSPredicate(format: "scrobbled == NO"),
+				NSPredicate(format: "scrobbleFailed == NO"),  // keep failed plays for the retry
+				NSPredicate(format: "date > %@", Date().addingTimeInterval(-600) as NSDate),
+			])
+			request.fetchLimit = 1
+			request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
+
+			if let existing = try? context.fetch(request).first {
+				return existing
+			}
 		}
 
 		let entry = LogEntry(context: context)
 		entry.id = UUID()
 		entry.date = Date()
-		entry.artist = cleanArtist
-		entry.title = cleanTitle
-		entry.album = cleanAlbum
+		entry.artist = cleanArtist.isEmpty ? "Unknown Artist" : cleanArtist
+		entry.title = cleanTitle.isEmpty ? "Unknown Track" : cleanTitle
+		entry.album = album?.trimmingCharacters(in: .whitespaces)
 		entry.source = source
 		entry.nowPlayingSent = false
 		entry.nowPlayingFailed = false
@@ -103,14 +92,8 @@ extension LogEntry {
         let artistTrimmed = artist.trimmingCharacters(in: .whitespaces)
         let titleTrimmed = title.trimmingCharacters(in: .whitespaces)
         
-        let isCorrupted = (
-            artistTrimmed.isEmpty ||
-            titleTrimmed.isEmpty ||
-            artistTrimmed.count > 500 ||
-            titleTrimmed.count > 500
-        )
-        
-        return !isCorrupted && !artistTrimmed.isEmpty && !titleTrimmed.isEmpty
+        return !artistTrimmed.isEmpty && !titleTrimmed.isEmpty
+            && artistTrimmed.count <= 500 && titleTrimmed.count <= 500
     }
     
     var displayTitle: String {

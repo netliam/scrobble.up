@@ -60,14 +60,6 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		2D8C683A2F01DA3B0003EAA9 /* Exceptions for "Configs" folder in "scrobble.up" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Secrets.example.xcconfig,
-				Secrets.xcconfig,
-			);
-			target = 9F3642A12E7E538B00D4E680 /* scrobble.up */;
-		};
 		2D8C683B2F01DA3B0003EAA9 /* Exceptions for "ScrobbleUp" folder in "scrobble.up" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -78,14 +70,6 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		2DE33E8A2EFCEB5F002E2BBF /* Configs */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				2D8C683A2F01DA3B0003EAA9 /* Exceptions for "Configs" folder in "scrobble.up" target */,
-			);
-			path = Configs;
-			sourceTree = "<group>";
-		};
 		9F3642A42E7E538B00D4E680 /* ScrobbleUp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -134,7 +118,6 @@
 			children = (
 				2D469F622F0865F7002F379B /* swift-format.json */,
 				2DB6C9B12F076BEA00B52B00 /* ExportOptions.plist */,
-				2DE33E8A2EFCEB5F002E2BBF /* Configs */,
 				9F3642A42E7E538B00D4E680 /* ScrobbleUp */,
 				AA0000000000000000000002 /* ScrobbleUpTests */,
 				9F3642A32E7E538B00D4E680 /* Products */,
@@ -180,7 +163,6 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				2DE33E8A2EFCEB5F002E2BBF /* Configs */,
 				9F3642A42E7E538B00D4E680 /* ScrobbleUp */,
 			);
 			name = scrobble.up;
@@ -314,8 +296,6 @@
 /* Begin XCBuildConfiguration section */
 		9F3642AB2E7E538C00D4E680 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReferenceAnchor = 2DE33E8A2EFCEB5F002E2BBF /* Configs */;
-			baseConfigurationReferenceRelativePath = Secrets.xcconfig;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -382,8 +362,6 @@
 		};
 		9F3642AC2E7E538C00D4E680 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReferenceAnchor = 2DE33E8A2EFCEB5F002E2BBF /* Configs */;
-			baseConfigurationReferenceRelativePath = Secrets.xcconfig;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -442,8 +420,6 @@
 		};
 		9F3642AE2E7E538C00D4E680 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReferenceAnchor = 2DE33E8A2EFCEB5F002E2BBF /* Configs */;
-			baseConfigurationReferenceRelativePath = Secrets.xcconfig;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -483,7 +459,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 15;
+				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.2.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.netliam.ScrobbleUp;
 				PRODUCT_DEFINITION_PLIST = ScrobbleUp/Info.plist;
@@ -509,8 +485,6 @@
 		};
 		9F3642AF2E7E538C00D4E680 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReferenceAnchor = 2DE33E8A2EFCEB5F002E2BBF /* Configs */;
-			baseConfigurationReferenceRelativePath = Secrets.xcconfig;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -550,7 +524,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 15;
+				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.2.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.netliam.ScrobbleUp;
 				PRODUCT_DEFINITION_PLIST = ScrobbleUp/Info.plist;
@@ -581,7 +555,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 4AKWR35Q2Q;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15;
+				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.netliam.ScrobbleUpTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -600,7 +574,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 4AKWR35Q2Q;
 				GENERATE_INFOPLIST_FILE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 15;
+				MACOSX_DEPLOYMENT_TARGET = 26.6;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.netliam.ScrobbleUpTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -670,9 +644,9 @@
 		};
 		2DE86B8F30C3A39000F5A01C /* XCRemoteSwiftPackageReference "mediaremote-adapter" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/ejbills/mediaremote-adapter.git";
+			repositoryURL = "https://github.com/netliam/mediaremote-adapter.git";
 			requirement = {
-				branch = master;
+				branch = "fix-listener-leak";
 				kind = branch;
 			};
 		};

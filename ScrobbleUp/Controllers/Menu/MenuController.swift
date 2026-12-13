@@ -37,6 +37,13 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		popover.behavior = .transient
 		// The player is drawn on the cover's colors, so its text stays light in Light Mode too.
 		popover.appearance = NSAppearance(named: .darkAqua)
+		popover.delegate = self
+		return popover
+	}()
+
+	/// Built on each open and dropped on close, so the moving background, cover video and
+	/// their GPU memory only exist while the player is showing.
+	private func makePlayerHost() -> NSViewController {
 		let view = PlayerMenuView(
 			context: WidgetContext(trackChangedDuration: 0),
 			controls: playerControls,
@@ -45,10 +52,35 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 			showMoreMenu: { [weak self] in self?.showPlayerMoreMenu() })
 		let host = NSHostingController(rootView: view)
 		host.sizingOptions = .preferredContentSize
-		popover.contentViewController = host
-		return popover
-	}()
+		return host
+	}
 	private var menuBarStyle: MenuBarStyle { UserDefaults.standard.get(\.menuBarStyle) }
+	private var menuIcon: NSImage?
+	private let nowPlayingContext = WidgetContext(trackChangedDuration: 0)
+	private lazy var nowPlayingView: NSHostingView<StatusBarNowPlayingView> = {
+		let view = FirstMouseHostingView(
+			rootView: StatusBarNowPlayingView(
+				context: nowPlayingContext,
+				onClick: { [weak self] in
+					// SwiftUI's tap also fires for a two-finger click, which rightMouseDown already handles.
+					let type = NSApp.currentEvent?.type
+					if type == .rightMouseDown || type == .rightMouseUp { return }
+					if UserDefaults.standard.get(\.statusBarClickToPlayPause),
+						!NSEvent.modifierFlags.contains(.control)
+					{
+						self?.nowPlayingContext.perform(.playPause)
+					} else {
+						self?.showMenu()
+					}
+				},
+				onWidthChange: { [weak self] _ in
+					// Not during SwiftUI's layout pass.
+					DispatchQueue.main.async { self?.updateStatusBar() }
+				}))
+		view.autoresizingMask = [.width, .height]
+		view.onRightClick = { [weak self] in self?.showMenu() }
+		return view
+	}()
 
 	private var lastFmTopAlbumsGridView: TopAlbumsGridView?
 	private var lastFmTopAlbumsHeaderView: MenuItemHeaderView?
@@ -86,7 +118,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private var lastFmPeriodObserver: AnyCancellable?
 	private var listenBrainzPeriodObserver: AnyCancellable?
 	private var showCurrentTrackObserver: AnyCancellable?
-	private var showAlbumNameObserver: AnyCancellable?
 	private var currentTrackObserver: AnyCancellable?
 	private var menuBarStyleObserver: AnyCancellable?
 
@@ -101,6 +132,7 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		self.menuActions = MenuActions()
 
 		super.init()
+		menu.delegate = self
 
 		setupStatusBar()
 		startObservingCoreDataChanges()
@@ -109,7 +141,7 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		startObservingCurrentTrack()
 		startObservingFavoriteStateChanges()
 		menuBarStyleObserver = UserDefaults.standard.observe(\.menuBarStyle) { [weak self] _ in
-			// The menu stays attached after its first open; the player needs clicks to reach it.
+			// The player needs clicks to reach the button, so no menu may stay attached.
 			self?.statusItem?.menu = nil
 			self?.playerPopover.performClose(nil)
 			self?.refreshRecentTracks()
@@ -126,7 +158,6 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		lastFmPeriodObserver?.cancel()
 		listenBrainzPeriodObserver?.cancel()
 		showCurrentTrackObserver?.cancel()
-		showAlbumNameObserver?.cancel()
 		currentTrackObserver?.cancel()
 	}
 
@@ -136,40 +167,27 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 		if let button = statusItem?.button {
 			let config = NSImage.SymbolConfiguration(pointSize: 20, weight: .regular)
-			let image = NSImage(named: "ScrobbleUp.menu")
-			button.image = image?.withSymbolConfiguration(config)
+			menuIcon = NSImage(named: "ScrobbleUp.menu")?.withSymbolConfiguration(config)
+			button.image = menuIcon
 			button.target = self
 			button.action = #selector(showMenu)
+			nowPlayingView.frame = button.bounds
+			button.addSubview(nowPlayingView)
 		}
-		updateStatusBarTitle()
+		updateStatusBar()
 	}
 
-	private func updateStatusBarTitle() {
-		guard let button = statusItem?.button else { return }
-
-		let showTrack = UserDefaults.standard.get(\.showCurrentTrackInStatusBar)
-		let showAlbum = UserDefaults.standard.get(\.showAlbumNameInStatusBar)
-
-		if showTrack {
-			let track = appState.currentTrack
-			var components: [String] = []
-
-			if !track.title.isEmpty && track.title != "-" {
-				components.append("\(track.title) - \(track.artist)")
-			}
-
-			if showAlbum, let album = track.album, !album.isEmpty {
-				components.append("(\(album))")
-			}
-
-			if !components.isEmpty {
-				button.title = " " + components.joined(separator: " ")
-			} else {
-				button.title = ""
-			}
-		} else {
-			button.title = ""
-		}
+	/// The icon, or the playing track drawn by `StatusBarNowPlayingView` when that's turned on.
+	private func updateStatusBar(track: AppState.CurrentTrack? = nil) {
+		guard let statusItem, let button = statusItem.button else { return }
+		let track = track ?? appState.currentTrack
+		let showTrack =
+			UserDefaults.standard.get(\.showCurrentTrackInStatusBar)
+			&& !track.title.isEmpty && track.title != "-"
+		nowPlayingView.isHidden = !showTrack
+		button.image = showTrack ? nil : menuIcon
+		statusItem.length =
+			showTrack ? nowPlayingView.fittingSize.width : NSStatusItem.variableLength
 	}
 
 	// MARK: - Core Data Observer
@@ -200,20 +218,15 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 	private func startObservingStatusBarSettings() {
 		showCurrentTrackObserver = UserDefaults.standard.observe(\.showCurrentTrackInStatusBar) {
 			[weak self] _ in
-			self?.updateStatusBarTitle()
-		}
-
-		showAlbumNameObserver = UserDefaults.standard.observe(\.showAlbumNameInStatusBar) {
-			[weak self] _ in
-			self?.updateStatusBarTitle()
+			// Not inside Settings' SwiftUI update: measuring the item there re-enters layout.
+			DispatchQueue.main.async { self?.updateStatusBar() }
 		}
 	}
 
 	private func startObservingCurrentTrack() {
 		currentTrackObserver = appState.$currentTrack
-			.sink { [weak self] _ in
-				self?.updateStatusBarTitle()
-			}
+			// @Published sends before the property changes, so use the value it sends.
+			.sink { [weak self] in self?.updateStatusBar(track: $0) }
 	}
 
 	private func startObservingFavoriteStateChanges() {
@@ -274,6 +287,7 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 		refreshRecentTracks()
 		playerControls.refresh()
 		playerStats.refresh()
+		playerPopover.contentViewController = makePlayerHost()
 		playerPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
 		playerPopover.contentViewController?.view.window?.makeKey()
 	}
@@ -557,5 +571,26 @@ final class MenuController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 				break
 			}
 		}
+	}
+}
+
+/// Lets the menu bar's play and next buttons work on the first click.
+private final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+	var onRightClick: (() -> Void)?
+
+	override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+	override func rightMouseDown(with event: NSEvent) { onRightClick?() }
+}
+
+extension MenuController: NSPopoverDelegate {
+	func popoverDidClose(_ notification: Notification) {
+		playerPopover.contentViewController = nil
+	}
+}
+
+extension MenuController: NSMenuDelegate {
+	/// Detached on close, so the next click runs `showMenu` and refreshes it.
+	func menuDidClose(_ menu: NSMenu) {
+		statusItem?.menu = nil
 	}
 }

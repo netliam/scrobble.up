@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreData
 import Foundation
+import LastFM
 
 @MainActor
 final class UnifiedScrobbleManager: ObservableObject {
@@ -302,7 +303,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 
 		Task {
 			await submitPending(entry, duration: duration)
-			if !entry.scrobbleFailed { await retryFailedScrobbles() }
+			if !entry.isUnsent { await retryFailedScrobbles() }
 		}
 	}
 
@@ -325,6 +326,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 					entry.lastFmPending = false
 				} catch {
 					errors.append("Last.fm: \(error.localizedDescription)")
+					if Self.isRejected(error) { entry.lastFmPending = false }
 				}
 			} else {
 				entry.lastFmPending = false
@@ -344,6 +346,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 					entry.listenBrainzPending = false
 				} catch {
 					errors.append("ListenBrainz: \(error.localizedDescription)")
+					if Self.isRejected(error) { entry.listenBrainzPending = false }
 				}
 			} else {
 				entry.listenBrainzPending = false
@@ -357,6 +360,27 @@ final class UnifiedScrobbleManager: ObservableObject {
 		}
 	}
 
+	/// The service turned this play down for good (bad data), so resending it can't help.
+	/// It stays marked failed with the error, but no longer holds up the retry.
+	nonisolated static func isRejected(_ error: Error) -> Bool {
+		switch error {
+		case LastFMError.LastFMServiceError(let type, _):
+			return type == .InvalidParameters || type == .InvalidResourceSpecified
+		case ListenBrainzError.apiError(let statusCode, _):
+			return (400..<500).contains(statusCode)
+		default:
+			return false
+		}
+	}
+
+	/// Sends `entries` in order and stops at the first one still unsent (likely offline).
+	static func resend(_ entries: [LogEntry], submit: (LogEntry) async -> Void) async {
+		for entry in entries {
+			await submit(entry)
+			if entry.isUnsent { break }
+		}
+	}
+
 	/// Resends failed scrobbles, oldest first. Stops at the first failure (likely still offline).
 	// shortcut: only runs at launch and after a successful scrobble, not when the network comes back.
 	func retryFailedScrobbles() async {
@@ -366,10 +390,7 @@ final class UnifiedScrobbleManager: ObservableObject {
 
 		let cutoff = LogEntry.retryCutoff()
 		let failed = LogEntry.fetchUnsent(context: context).reversed().filter { $0.date > cutoff }
-		for entry in failed {
-			await submitPending(entry, duration: Int(entry.duration))
-			if entry.scrobbleFailed { break }
-		}
+		await Self.resend(failed) { await submitPending($0, duration: Int($0.duration)) }
 	}
 
 	private func cancelTimer() {

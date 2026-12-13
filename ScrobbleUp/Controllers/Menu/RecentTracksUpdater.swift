@@ -29,7 +29,6 @@ final class RecentTracksUpdater {
 	/// Lookups still queued or running, so rows by the same artist share one request.
 	private var similarArtistsInFlight: [String: Task<[String]?, Never>] = [:]
 	private var similarTracksInFlight: [String: Task<[SimilarTrack]?, Never>] = [:]
-	private var lastDisplayedTracks: [String] = []
 	private var displayedItems: [NSMenuItem] = []
 	private var artworkObserver: NSObjectProtocol?
 
@@ -89,11 +88,10 @@ final class RecentTracksUpdater {
 			for (index, entry) in visibleEntries.enumerated() {
 				let item = items[index]
 				let cacheKey = newTrackKeys[index]
-				let isNewTrack =
-					index >= self.lastDisplayedTracks.count
-					|| self.lastDisplayedTracks[index] != cacheKey
+				// Each row knows what it shows; the menu and the player have separate rows.
+				let isNewTrack = item.representedObject as? String != cacheKey
 
-				self.configureTrackItem(item, with: entry)
+				self.configureTrackItem(item, with: entry, readArtwork: isNewTrack)
 
 				let needsArtwork = self.shouldFetchArtwork(for: entry, in: item)
 
@@ -112,7 +110,6 @@ final class RecentTracksUpdater {
 				}
 			}
 
-			self.lastDisplayedTracks = newTrackKeys
 			self.displayedItems = Array(items.prefix(visibleEntries.count))
 
 			items.dropFirst(entries.count).prefix(5 - entries.count).forEach {
@@ -134,16 +131,14 @@ final class RecentTracksUpdater {
 
 	private func shouldFetchArtwork(for entry: LogEntry, in item: NSMenuItem) -> Bool {
 		guard item.view as? RecentlyPlayedMenuItemView != nil else { return true }
-		return artworkManager.getCachedArtwork(
-			artist: entry.artist,
-			track: entry.title,
-			album: entry.album
-		) == nil
+		return !artworkManager.hasCachedArtwork(
+			artist: entry.artist, track: entry.title, album: entry.album)
 	}
 
 	// MARK: - Item Configuration
 
-    private func configureTrackItem(_ item: NSMenuItem, with entry: LogEntry) {
+    /// `readArtwork` reads the cover from disk; otherwise the row keeps the thumbnail it has.
+    private func configureTrackItem(_ item: NSMenuItem, with entry: LogEntry, readArtwork: Bool) {
         item.target = nil
         item.action = nil
         item.representedObject = CacheHelpers.makeCacheKey(for: entry)
@@ -153,9 +148,9 @@ final class RecentTracksUpdater {
 
         entry.cleanIfCorrupted()
 
-        let artwork = getStyledArtwork(for: entry)
         let view = getOrCreateView(for: item)
-        
+        let artwork = readArtwork || view.image == nil ? getStyledArtwork(for: entry) : view.image
+
         view.configure(
             title: entry.displayTitle,
             subtitle: entry.displayArtist,

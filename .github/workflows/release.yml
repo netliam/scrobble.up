@@ -61,13 +61,6 @@ jobs:
           UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< $(security cms -D -i $RUNNER_TEMP/profile.provisionprofile))
           cp $RUNNER_TEMP/profile.provisionprofile ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.provisionprofile
 
-      - name: Create Secrets.xcconfig
-        run: |
-          cat > Configs/Secrets.xcconfig << EOF
-          LASTFM_API_KEY = ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_API_SECRET = ${{ secrets.LASTFM_API_SECRET }}
-          EOF
-
       - name: Archive
         run: |
           security unlock-keychain -p "temp123" $RUNNER_TEMP/app-signing.keychain-db

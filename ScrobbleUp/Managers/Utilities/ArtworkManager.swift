@@ -16,8 +16,6 @@ final class ArtworkManager: @unchecked Sendable {
 
 	// MARK: - Cache Configuration
 
-	private static let imageCacheSizeLimit = 20 * 1024 * 1024
-	private static let imageCacheCountLimit = 100
 	private static let urlCacheCountLimit = 150
 	// MusicBrainz allows 1 request/s, so several lookups queue; 10s timed most of them out.
 	private static let artworkFetchTimeout: TimeInterval = 30.0
@@ -29,8 +27,8 @@ final class ArtworkManager: @unchecked Sendable {
 
 	// MARK: - Properties
 
-	@MainActor
-	private let imageCache = NSCache<NSString, NSImage>()
+	// Covers live on disk only. The playing track's cover is held by AppState and each
+	// Recently Played row keeps its own thumbnail, so nothing else needs to stay in memory.
 	@MainActor
 	private let urlCache = NSCache<NSString, NSURL>()
 
@@ -39,8 +37,6 @@ final class ArtworkManager: @unchecked Sendable {
 
 	private init() {
 		MainActor.assumeIsolated {
-			imageCache.totalCostLimit = Self.imageCacheSizeLimit
-			imageCache.countLimit = Self.imageCacheCountLimit
 			urlCache.countLimit = Self.urlCacheCountLimit
 		}
 	}
@@ -52,22 +48,29 @@ final class ArtworkManager: @unchecked Sendable {
 		getCachedArtwork(forKey: CacheHelpers.makeCacheKey(artist: artist, track: track, album: album))
 	}
 
+	/// Reads the saved cover from disk; callers keep it only as long as they show it.
 	@MainActor
 	func getCachedArtwork(forKey cacheKey: String) -> NSImage? {
-		return imageCache.object(forKey: cacheKey as NSString) ?? loadFromDisk(cacheKey)
+		NSImage(contentsOf: Self.diskURL(for: cacheKey))
+	}
+
+	/// Whether a cover is saved, without decoding it.
+	func hasCachedArtwork(artist: String, track: String, album: String?) -> Bool {
+		let key = CacheHelpers.makeCacheKey(artist: artist, track: track, album: album)
+		return FileManager.default.fileExists(atPath: Self.diskURL(for: key).path)
 	}
 
 	func fetchArtwork(artist: String, track: String, album: String? = nil) async -> NSImage? {
 		let cacheKey = CacheHelpers.makeCacheKey(artist: artist, track: track, album: album)
 
-		if let cachedImage = getCachedImage(forKey: cacheKey) ?? loadFromDisk(cacheKey) {
+		if let cachedImage = await getCachedArtwork(forKey: cacheKey) {
 			return cachedImage
 		}
 
 		if let cachedURL = getCachedURL(forKey: cacheKey),
 			let image = await loadNSImage(from: cachedURL)
 		{
-			cacheImage(image, for: cacheKey)
+			await cacheImage(image, for: cacheKey)
 			return image
 		}
 
@@ -111,7 +114,7 @@ final class ArtworkManager: @unchecked Sendable {
 			return nil
 		}
 
-		cacheImage(image, for: cacheKey)
+		await cacheImage(image, for: cacheKey)
 
 		return image
 	}
@@ -124,7 +127,6 @@ final class ArtworkManager: @unchecked Sendable {
 
 	@MainActor
 	func clearMemoryCache() {
-		imageCache.removeAllObjects()
 		urlCache.removeAllObjects()
 		notFoundLock.withLock {
 			notFoundCache.removeAll()
@@ -133,7 +135,7 @@ final class ArtworkManager: @unchecked Sendable {
 
 	func cacheArtwork(_ image: NSImage, artist: String, track: String, album: String?) async {
 		let cacheKey = CacheHelpers.makeCacheKey(artist: artist, track: track, album: album)
-		cacheImage(image, for: cacheKey)
+		await cacheImage(image, for: cacheKey)
 	}
 
 	@MainActor
@@ -158,28 +160,20 @@ final class ArtworkManager: @unchecked Sendable {
 
 	// MARK: - Private Methods
 
+	/// The chosen source first; the other only when it finds nothing, since MusicBrainz
+	/// allows one request a second and a wasted one delays the queued lookups.
 	private func fetchArtworkURL(
 		artist: String,
 		track: String,
 		album: String?,
 		source: ArtworkSource
 	) async -> URL? {
-		async let primaryURL = fetchFromSource(
-			source: source, artist: artist, track: track, album: album)
-
-		if let album = album, !album.isEmpty {
-			let fallbackSource: ArtworkSource = source == .lastFm ? .musicBrainz : .lastFm
-			async let fallbackURL = fetchFromSource(
-				source: fallbackSource, artist: artist, track: track, album: album)
-
-			let primary = await primaryURL
-			if let primary = primary {
-				return primary
-			}
-			return await fallbackURL
-		} else {
-			return await primaryURL
+		if let url = await fetchFromSource(source: source, artist: artist, track: track, album: album) {
+			return url
 		}
+		guard let album, !album.isEmpty else { return nil }
+		let fallbackSource: ArtworkSource = source == .lastFm ? .musicBrainz : .lastFm
+		return await fetchFromSource(source: fallbackSource, artist: artist, track: track, album: album)
 	}
 
 	private func fetchFromSource(
@@ -249,16 +243,23 @@ final class ArtworkManager: @unchecked Sendable {
 		}
 	}
 
-	// MARK: - Memory Cache
+	// MARK: - Saving
 
+	/// Saves a downscaled copy to disk, then posts `.artworkCached` so rows can read it.
 	@MainActor
-	private func cacheImage(_ image: NSImage, for cacheKey: String, saveToDisk: Bool = true) {
-		let image = Self.downscaled(image)
-		if saveToDisk { writeToDisk(image, for: cacheKey) }
+	private func cacheImage(_ image: NSImage, for cacheKey: String) async {
 		_ = notFoundLock.withLock { notFoundCache.removeValue(forKey: cacheKey) }
-		defer { NotificationCenter.default.post(name: .artworkCached, object: cacheKey) }
-		let cost = Int(image.size.width * image.size.height * 4)
-		imageCache.setObject(image, forKey: cacheKey as NSString, cost: cost)
+		guard let tiff = Self.downscaled(image).tiffRepresentation,
+			let jpeg = NSBitmapImageRep(data: tiff)?.representation(
+				using: .jpeg, properties: [.compressionFactor: 0.85])
+		else { return }
+		let url = Self.diskURL(for: cacheKey)
+		await Task.detached(priority: .utility) {
+			try? FileManager.default.createDirectory(
+				at: Self.diskCacheDirectory, withIntermediateDirectories: true)
+			try? jpeg.write(to: url, options: .atomic)
+		}.value
+		NotificationCenter.default.post(name: .artworkCached, object: cacheKey)
 	}
 
 	@MainActor
@@ -290,6 +291,8 @@ final class ArtworkManager: @unchecked Sendable {
 	// shortcut: no size cap; ~50 KB per cover and macOS may purge Caches. Add LRU trimming if it grows large.
 	static let diskCacheDirectory = FileManager.default
 		.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+		// Named after the app, so unsandboxed builds (tests) don't share another app's folder.
+		.appendingPathComponent(Bundle.main.bundleIdentifier ?? "scrobble.up", isDirectory: true)
 		.appendingPathComponent("Artwork", isDirectory: true)
 
 	private static func diskURL(for cacheKey: String) -> URL {
@@ -297,34 +300,7 @@ final class ArtworkManager: @unchecked Sendable {
 		return diskCacheDirectory.appendingPathComponent(name).appendingPathExtension("jpg")
 	}
 
-	@MainActor
-	private func writeToDisk(_ image: NSImage, for cacheKey: String) {
-		guard let tiff = image.tiffRepresentation,
-			let jpeg = NSBitmapImageRep(data: tiff)?.representation(
-				using: .jpeg, properties: [.compressionFactor: 0.85])
-		else { return }
-		let url = Self.diskURL(for: cacheKey)
-		Task.detached(priority: .utility) {
-			try? FileManager.default.createDirectory(
-				at: Self.diskCacheDirectory, withIntermediateDirectories: true)
-			try? jpeg.write(to: url, options: .atomic)
-		}
-	}
-
-	/// Loads a cover saved by an earlier launch and puts it back in the memory cache.
-	@MainActor
-	private func loadFromDisk(_ cacheKey: String) -> NSImage? {
-		guard let image = NSImage(contentsOf: Self.diskURL(for: cacheKey)) else { return nil }
-		cacheImage(image, for: cacheKey, saveToDisk: false)
-		return image
-	}
-
 	// MARK: - Cache Helpers
-
-	@MainActor
-	private func getCachedImage(forKey key: String) -> NSImage? {
-		return imageCache.object(forKey: key as NSString)
-	}
 
 	@MainActor
 	private func getCachedURL(forKey key: String) -> URL? {

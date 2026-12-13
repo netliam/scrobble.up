@@ -11,10 +11,13 @@
 import Foundation
 
 class AppleScriptHelper {
+	/// NSAppleScript isn't safe to run on several threads at once, so scripts take turns here.
+	private static let queue = DispatchQueue(label: "AppleScriptHelper", qos: .userInitiated)
+
 	@discardableResult
 	class func execute(_ scriptText: String) async throws -> NSAppleEventDescriptor? {
 		try await withCheckedThrowingContinuation { continuation in
-			Task.detached(priority: .userInitiated) {
+			queue.async {
 				let script = NSAppleScript(source: scriptText)
 				var error: NSDictionary?
 				if let descriptor = script?.executeAndReturnError(&error) {
