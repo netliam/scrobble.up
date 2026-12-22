@@ -33,6 +33,11 @@ enum Keys {
 		"statusBarArtistStyle", defaultValue: StatusBarTextStyle(weight: .medium))
 	static let statusBarAlbumStyle = UserDefaultsKey(
 		"statusBarAlbumStyle", defaultValue: StatusBarTextStyle())
+	static let statusBarScrollText = UserDefaultsKey("statusBarScrollText", defaultValue: true)
+	/// Points per second.
+	static let statusBarScrollSpeed = UserDefaultsKey("statusBarScrollSpeed", defaultValue: 30)
+	/// Points; longer text scrolls or is cut off with "…".
+	static let statusBarMaxWidth = UserDefaultsKey("statusBarMaxWidth", defaultValue: 220)
 	static let statusBarPlayPause = UserDefaultsKey("statusBarPlayPause", defaultValue: false)
 	static let statusBarNext = UserDefaultsKey("statusBarNext", defaultValue: false)
 	static let statusBarPrevious = UserDefaultsKey("statusBarPrevious", defaultValue: false)

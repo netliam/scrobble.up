@@ -104,6 +104,9 @@ struct StatusBarNowPlayingView: View {
 		var pointerX: CGFloat
 	}
 	@AppStorage(\.statusBarLove) private var showLove
+	@AppStorage(\.statusBarScrollText) private var scrollText
+	@AppStorage(\.statusBarScrollSpeed) private var scrollSpeed
+	@AppStorage(\.statusBarMaxWidth) private var maxWidth
 	@AppStorage(\.statusBarOrder) private var order
 	@AppStorage(\.statusBarTitleStyle) private var titleStyle
 	@AppStorage(\.statusBarArtistStyle) private var artistStyle
@@ -266,7 +269,9 @@ struct StatusBarNowPlayingView: View {
 				.frame(width: 18, height: 18)
 				.clipShape(RoundedRectangle(cornerRadius: 4))
 		case .text:
-			Marquee(maxWidth: 220) { styledText(values).lineLimit(1) }
+			Marquee(maxWidth: CGFloat(maxWidth), speed: CGFloat(scrollSpeed), scrolls: scrollText) {
+				styledText(values).lineLimit(1)
+			}
 		case .previous:
 			controlButton("backward.fill", label: "Previous Track", action: .previous)
 		case .playPause:
@@ -305,20 +310,35 @@ private struct PressButtonStyle: ButtonStyle {
 
 /// Scrolls its content to the end and back a few times when it's wider than `maxWidth`, then
 /// rests at the start, so the always-visible menu bar isn't redrawn for the whole song.
+/// Without `scrolls`, it cuts the content off with "…" instead.
 private struct Marquee<Content: View>: View {
 	let maxWidth: CGFloat
+	let speed: CGFloat
+	let scrolls: Bool
 	@ViewBuilder let content: Content
 	@State private var width: CGFloat = 0
 	@State private var start = Date()
 	@State private var isDone = false
 
-	private let speed: CGFloat = 30
 	private let pause: TimeInterval = 2
 	private let rounds = 2
 
 	var body: some View {
+		if scrolls { scrolling } else { truncated }
+	}
+
+	private var truncated: some View {
+		content
+			.frame(width: min(width, maxWidth), alignment: .leading)
+			// The full width, measured off screen.
+			.background(
+				content.fixedSize().hidden()
+					.onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 })
+	}
+
+	private var scrolling: some View {
 		let overflow = width - maxWidth
-		TimelineView(.animation(minimumInterval: 1 / 30, paused: overflow <= 0 || isDone)) {
+		return TimelineView(.animation(minimumInterval: 1 / 30, paused: overflow <= 0 || isDone)) {
 			timeline in
 			content.fixedSize()
 				.onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
@@ -327,7 +347,7 @@ private struct Marquee<Content: View>: View {
 		.frame(width: min(width, maxWidth), alignment: .leading)
 		.clipped()
 		// New text (a new width) scrolls again from the start.
-		.task(id: width) {
+		.task(id: [width, speed]) {
 			start = Date()
 			isDone = false
 			guard overflow > 0 else { return }

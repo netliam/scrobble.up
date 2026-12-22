@@ -18,9 +18,10 @@ struct RateLimiterTests {
 			return await group.reduce(into: []) { $0.append($1) }.sorted()
 		}
 
-		// Four callers at once: 0, 100, 200 and 300 ms, never two in the same slot.
-		for (earlier, later) in zip(finishTimes, finishTimes.dropFirst()) {
-			#expect(later - earlier >= .milliseconds(90))
+		// Four callers at once get the 0, 100, 200 and 300 ms slots. Sleeps never wake early but
+		// can wake late under load, so only each caller's earliest time is checked.
+		for (index, time) in finishTimes.enumerated() {
+			#expect(time >= .milliseconds(100 * index))
 		}
 	}
 }

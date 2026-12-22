@@ -43,7 +43,7 @@
   
 ## Installation
 **System Requirements:**  
-- macOS **15 Sequoia** or later 
+- macOS **26.6 Tahoe** or later 
 
 ### Manual Installation
 <a href="https://github.com/netliam/scrobble.up/releases/latest/download/scrobble.up.dmg" target="_self">

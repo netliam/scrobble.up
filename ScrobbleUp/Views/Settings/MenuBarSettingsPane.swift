@@ -15,11 +15,15 @@ struct MenuBarSettingsPane: View {
 	@AppStorage(\.statusBarPrevious) private var showPrevious
 	@AppStorage(\.statusBarLove) private var showLove
 	@AppStorage(\.statusBarClickToPlayPause) private var clickToPlayPause
+	@AppStorage(\.statusBarScrollText) private var scrollText
+	@AppStorage(\.statusBarScrollSpeed) private var scrollSpeed
+	@AppStorage(\.statusBarMaxWidth) private var maxWidth
 	@AppStorage(\.statusBarTitleStyle) private var titleStyle
 	@AppStorage(\.statusBarArtistStyle) private var artistStyle
 	@AppStorage(\.statusBarAlbumStyle) private var albumStyle
 	@StateObject private var context = WidgetContext(trackChangedDuration: 0)
 	@State private var editor = TokenFormatEditor()
+	@State private var isStylingExpanded = false
 
 	private static let presets = [
 		("Classic", "{artist} - {title}"),
@@ -37,11 +41,14 @@ struct MenuBarSettingsPane: View {
 	var body: some View {
 		Form {
 			Section("Style") {
-				Picker("Menu bar style", selection: $menuBarStyle) {
-					Text("Player").tag(MenuBarStyle.player)
-					Text("Listen History").tag(MenuBarStyle.listenHistory)
+				LabeledContent("Menu bar style") {
+					SlidingPicker(
+						selection: $menuBarStyle,
+						options: [
+							(Text("Player"), MenuBarStyle.player),
+							(Text("Listen History"), MenuBarStyle.listenHistory),
+						])
 				}
-                .pickerStyle(.segmented)
 			}
 			Section("Player") {
 				Toggle("Show stats", isOn: $showPlayerStats)
@@ -83,14 +90,28 @@ struct MenuBarSettingsPane: View {
 							Button(token.capitalized) { editor.insert(token) }
 						}
 					}
-					DisclosureGroup("Text Styling") {
+					DisclosureGroup(isExpanded: $isStylingExpanded) {
 						let used = Set(StatusBarNowPlayingView.segments(format).tokens)
 						let shown = ["title", "artist", "album"].filter(used.contains)
 						ForEach(shown, id: \.self) { token in
 							if token != shown.first { Divider().padding(.vertical, 8) }
 							styleEditor(Self.tokenNames[token] ?? token, style: styleBinding(token))
 						}
+					} label: {
+						Text("Text Styling")
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.contentShape(Rectangle())
+							.onTapGesture { withAnimation { isStylingExpanded.toggle() } }
 					}
+				}
+				Section("Text Display") {
+					SlidingPicker(
+						selection: $scrollText,
+						options: [(Text("Scrolling"), true), (Text("Static (truncated)"), false)],
+						fillsWidth: true)
+					numberRow("Scroll speed", value: $scrollSpeed, in: 10...100, step: 5, unit: "pt/s")
+						.disabled(!scrollText)
+					numberRow("Maximum width", value: $maxWidth, in: 100...500, step: 10, unit: "pt")
 				}
 				Section("Playback Controls") {
 					Toggle(isOn: $clickToPlayPause) {
@@ -109,7 +130,6 @@ struct MenuBarSettingsPane: View {
 			.disabled(!showCurrentTrack)
 		}
 		.formStyle(.grouped)
-		// Pinned: the cards scroll under it.
 		.safeAreaInset(edge: .top, spacing: 0) {
 			if showCurrentTrack {
 				VStack(spacing: 8) {
@@ -122,7 +142,6 @@ struct MenuBarSettingsPane: View {
 				.frame(maxWidth: .infinity)
 				.padding(.vertical, 14)
 				.background {
-					// The playing cover, blurred into a gradient that changes with the track.
 					Image(nsImage: context.artwork)
 						.resizable()
 						.aspectRatio(contentMode: .fill)
@@ -132,6 +151,7 @@ struct MenuBarSettingsPane: View {
 						.id(context.artwork)
 						.transition(.opacity)
 						.animation(.easeInOut(duration: 0.6), value: context.artwork)
+						.allowsHitTesting(false)
 				}
 				.clipped()
 				.overlay(alignment: .bottom) { Divider() }
@@ -140,6 +160,23 @@ struct MenuBarSettingsPane: View {
 	}
 
 	// MARK: - Text styling
+
+	/// A slider with its value and a stepper beside it.
+	private func numberRow(
+		_ title: String, value: Binding<Int>, in range: ClosedRange<Int>, step: Int, unit: String
+	) -> some View {
+		LabeledContent(title) {
+			HStack {
+				Slider(
+					value: Binding(get: { Double(value.wrappedValue) }, set: { value.wrappedValue = Int($0) }),
+					in: Double(range.lowerBound)...Double(range.upperBound), step: Double(step))
+				Text("\(value.wrappedValue) \(unit)")
+					.monospacedDigit()
+					.frame(minWidth: 60, alignment: .trailing)
+				Stepper(title, value: value, in: range, step: step).labelsHidden()
+			}
+		}
+	}
 
 	private func styleBinding(_ token: String) -> Binding<StatusBarTextStyle> {
 		switch token {
@@ -183,13 +220,12 @@ struct MenuBarSettingsPane: View {
 				.labelsHidden()
 				.fixedSize()
 				Spacer()
-				Picker("Slant", selection: style.italic) {
-					Text("Aa").tag(false).accessibilityLabel("Regular")
-					Text("Aa").italic().tag(true).accessibilityLabel("Italic")
-				}
-				.labelsHidden()
-				.pickerStyle(.segmented)
-				.fixedSize()
+				SlidingPicker(
+					selection: style.italic,
+					options: [
+						(Text("Aa").accessibilityLabel("Regular"), false),
+						(Text("Aa").italic().accessibilityLabel("Italic"), true),
+					])
 			}
 		}
 		.padding(.vertical, 6)
