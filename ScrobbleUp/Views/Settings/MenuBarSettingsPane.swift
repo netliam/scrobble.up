@@ -41,7 +41,10 @@ struct MenuBarSettingsPane: View {
 	var body: some View {
 		Form {
 			Section("Style") {
-				LabeledContent("Menu bar style") {
+				// Not LabeledContent: it lines the label up with the top of the taller picker.
+				HStack {
+					Text("Menu bar style")
+					Spacer()
 					SlidingPicker(
 						selection: $menuBarStyle,
 						options: [

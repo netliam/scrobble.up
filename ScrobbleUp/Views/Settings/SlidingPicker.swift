@@ -16,21 +16,13 @@ struct SlidingPicker<Value: Hashable>: View {
 	/// Each segment's frame, so one pill can move between them.
 	@State private var frames: [Int: CGRect] = [:]
 	@Environment(\.isEnabled) private var isEnabled
+	@Environment(\.appearsActive) private var appearsActive
 
 	private static var space: String { "SlidingPicker" }
 
 	private var selectedIndex: Int? { options.firstIndex { $0.value == selection } }
 
 	var body: some View {
-		// One container, so the pill's glass blends with the track's instead of sampling it.
-		if #available(macOS 26, *) {
-			GlassEffectContainer { picker }
-		} else {
-			picker
-		}
-	}
-
-	private var picker: some View {
 		HStack(spacing: 0) {
 			ForEach(options.indices, id: \.self) { index in
 				segment(index)
@@ -39,7 +31,9 @@ struct SlidingPicker<Value: Hashable>: View {
 		.coordinateSpace(.named(Self.space))
 		.background(alignment: .topLeading) {
 			if let index = selectedIndex, let frame = frames[index] {
-				pill
+				// Only the pill is glass: a GlassEffectContainer would draw its glass over the labels.
+				Color.clear
+					.glassEffect(.regular.tint(.accentColor).interactive(), in: Capsule())
 					.frame(width: frame.width, height: frame.height)
 					.offset(x: frame.minX, y: frame.minY)
 			}
@@ -48,24 +42,8 @@ struct SlidingPicker<Value: Hashable>: View {
 		// `@AppStorage` redraws without the tap's animation.
 		.animation(.snappy(duration: 0.3), value: selectedIndex)
 		.padding(3)
-		.background { track }
+		.background(Capsule().fill(.quaternary))
 		.opacity(isEnabled ? 1 : 0.5)
-	}
-
-	@ViewBuilder private var pill: some View {
-		if #available(macOS 26, *) {
-			Color.clear.glassEffect(.regular.tint(.accentColor).interactive(), in: Capsule())
-		} else {
-			Capsule().fill(Color.accentColor)
-		}
-	}
-
-	@ViewBuilder private var track: some View {
-		if #available(macOS 26, *) {
-			Color.clear.glassEffect(.regular, in: Capsule())
-		} else {
-			Capsule().fill(.quaternary)
-		}
 	}
 
 	private func segment(_ index: Int) -> some View {
@@ -78,7 +56,9 @@ struct SlidingPicker<Value: Hashable>: View {
 				.padding(.horizontal, 14)
 				.padding(.vertical, 5)
 				.frame(maxWidth: fillsWidth ? .infinity : nil)
-				.foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+				// Glass loses its tint in an inactive window, where white wouldn't be readable.
+				.foregroundStyle(
+					isSelected && appearsActive ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
 				.animation(.snappy(duration: 0.3), value: isSelected)
 				.contentShape(Capsule())
 		}
